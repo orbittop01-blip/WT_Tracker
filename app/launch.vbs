@@ -1,0 +1,1 @@
+CreateObject("Wscript.Shell").Run "pythonw.exe """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\wt_tracker.py""", 0, False

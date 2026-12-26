@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>WT Tracker</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+  :root {
+    --bg: #111113; --card: #18181b; --card-hover: #1f1f24; --border: #27272a;
+    --text: #f4f4f5; --muted: #8e8e93; --dim: #52525b;
+    --pink: #ff1493; --cyan: #00e5ff; --green: #34d399; --red: #f87171; --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 20px 28px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+  .dot.live { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .status-pill { background: var(--card); border: 1px solid var(--border); padding: 6px 14px; border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .nav { display: flex; gap: 8px; background: var(--card); padding: 5px; border-radius: 14px; border: 1px solid var(--border); }
+  .nav button { background: transparent; border: none; color: var(--muted); padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .nav button.active { background: #27272a; color: var(--text); }
+  .actions { display: flex; gap: 8px; }
+  .btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--card-hover); }
+  .section { display: none; }
+  .section.active { display: block; }
+  .sec-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 16px 0 10px; }
+  .bento-6 { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+  .bento-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; }
+  .card .lbl { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .card .val { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .card .sub { font-size: 12px; color: var(--dim); margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 18px; overflow: hidden; border: 1px solid var(--border); }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; color: var(--muted); padding: 13px 16px; border-bottom: 1px solid var(--border); background: #151518; }
+  td { padding: 12px 16px; font-size: 13px; border-bottom: 1px solid #1f1f23; }
+  tr:hover td { background: var(--card-hover); cursor: pointer; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #27272a; color: var(--text); }
+  .pill.win { background: rgba(52,211,153,0.12); color: var(--green); }
+  .pill.loss { background: rgba(248,113,113,0.12); color: var(--red); }
+  .pill.top { background: rgba(52,211,153,0.12); color: var(--green); }
+  .pill.bot { background: rgba(248,113,113,0.12); color: var(--red); }
+  .filters { display: flex; gap: 8px; margin-bottom: 14px; }
+  .filters button { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .filters button.active { background: var(--text); color: var(--bg); }
+  .chart-box { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 18px; margin-top: 14px; }
+  .bars { display: flex; align-items: flex-end; gap: 12px; height: 170px; padding-top: 24px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+  .bar { width: 100%; max-width: 38px; background: var(--gold); border-radius: 8px 8px 4px 4px; min-height: 4px; }
+  .map-wrap { display: grid; grid-template-columns: minmax(280px, 500px) minmax(240px, 1fr); gap: 18px; align-items: start; } @media (max-width: 820px) { .map-wrap { grid-template-columns: 1fr; } }
+  canvas { background: #141417; border: 1px solid var(--border); border-radius: 18px; width: 100%; max-width: 500px; aspect-ratio: 1 / 1; height: auto; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); align-items: center; justify-content: center; }
+  .modal.open { display: flex; }
+  .modal-box { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 22px; width: 380px; display: flex; flex-direction: column; gap: 10px; }
+  .modal-box input, .modal-box select { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 10px; font-size: 13px; width: 100%; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .menu-wrap { position: relative; }
+  .menu-btn { background: var(--card); border: 1px solid var(--border); color: var(--text); width: 38px; height: 36px; border-radius: 12px; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .menu-btn:hover { background: var(--card-hover); }
+  .dropdown { display: none; position: absolute; right: 0; top: 44px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 6px; min-width: 210px; z-index: 100; box-shadow: 0 10px 25px rgba(0,0,0,0.6); }
+  .dropdown.open { display: flex; flex-direction: column; gap: 4px; }
+  .dropdown button { background: transparent; border: none; color: var(--text); text-align: left; padding: 9px 12px; border-radius: 9px; font-size: 13px; cursor: pointer; width: 100%; }
+  .dropdown button:hover { background: var(--card-hover); }
+  .o2a-badge { position: fixed; left: 16px; bottom: 12px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.4px; pointer-events: none; user-select: none; }
+  .toast { position: fixed; right: 20px; bottom: 18px; background: #1e2128; border: 1px solid #323642; color: #f4f4f5; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; opacity: 0; transform: translateY(10px); transition: 0.25s; pointer-events: none; z-index: 200; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div id="stDot" class="dot"></div>
+    <span id="playerNick" class="title" style="cursor:pointer" title="Нажми, чтобы сменить ник" onclick="openNickModal()">WT Tracker</span>
+    <span id="stText" class="status-pill">Ожидание боя...</span>
+  </div>
+  <div class="nav">
+    <button class="active" onclick="tab('home', this)">Главная</button>
+    <button onclick="tab('hist', this)">История боёв</button>
+    <button onclick="tab('farm', this)">Итоги фарма</button>
+    <button onclick="tab('map', this)">Карта боёв</button>
+    <button onclick="vehicles'map'vehicles" id="btn-vehicles">Статистика техники</button>
+  </div>
+  <div class="menu-wrap">
+    <button class="menu-btn" onclick="toggleMenu(event)" title="Меню">☰</button>
+    <div id="mainMenu" class="dropdown">
+      <button onclick="openNickModal()">Сменить ник</button>
+      <button onclick="post('/api/open_log', {}); closeMenu()">Открыть лог (wt_debug.log)</button>
+    </div>
+  </div>
+</header>
+
+<div id="home" class="section active">
+  <div class="sec-label">Статистика за сегодня</div>
+  <div class="bento-6" id="todayCards"></div>
+  <div class="sec-label">Последние 5 боёв</div>
+  <table><thead><tr><th>Время</th><th>Техника</th><th>БР</th><th>Позиция</th><th>Исход</th><th>У / П / С</th><th>СЛ</th><th>ОИ</th></tr></thead><tbody id="homeBody"></tbody></table>
+</div>
+
+<div id="hist" class="section">
+  <div class="filters">
+    <button class="active" onclick="setPeriod('today', this)">За день</button>
+    <button onclick="setPeriod('week', this)">За неделю</button>
+    <button onclick="setPeriod('month', this)">За месяц</button>
+    <button onclick="setPeriod('all', this)">За всё время</button>
+  </div>
+      <div id="historyFilters" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#161b22; border:1px solid #30363d; border-radius:8px; padding:10px 14px; margin:10px 0 12px 0;">
+      <span style="font-size:12px; color:#8b949e;">БР (±1.0):</span>
+      <select id="filterBrSelect" onchange="applyHistoryFilters()" style="background:#0d1117; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:5px 8px; font-size:13px;"><option value="all">Все БР</option></select>
+      <span style="font-size:12px; color:#8b949e;">Ранг:</span>
+      <select id="filterRankSelect" onchange="applyHistoryFilters()" style="background:#0d1117; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:5px 8px; font-size:13px;">
+        <option value="all">Все ранги</option>
+        <option value="low">I–IV (до 6.7)</option>
+        <option value="5">V (7.0–8.0)</option>
+        <option value="6">VI (8.3–9.7)</option>
+        <option value="7">VII–VIII (10.0+)</option>
+      </select>
+      <input type="text" id="filterVehInput" oninput="applyHistoryFilters()" placeholder="Поиск техники..." style="background:#0d1117; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:5px 10px; font-size:13px;">
+      <button onclick="resetHistoryFilters()" style="background:#21262d; color:#c9d1d9; border:1px solid #30363d; border-radius:6px; padding:5px 10px; font-size:12px; cursor:pointer;">Сбросить</button>
+      <span id="filterCountLabel" style="margin-left:auto; font-size:12px; color:#8b949e;"></span>
+    </div>
+    <table><thead><tr><th>Дата</th><th>Техника</th><th>БР</th><th>Позиция</th><th>Исход</th><th>У / П / С</th><th>СЛ</th><th>ОИ</th><th></th></tr></thead><tbody id="histBody"></tbody></table>
+</div>
+
+<div id="farm" class="section">
+  <div class="sec-label">Сводка фарма по периодам</div>
+  <div class="bento-4" id="farmCards"></div>
+  <div class="chart-box">
+    <div class="sec-label" style="margin-top:0">Динамика серебра (СЛ) по дням</div>
+    <div class="bars" id="slBars"></div>
+  </div>
+</div>
+
+<div id="map" class="section">
+  <div class="map-wrap">
+    <canvas id="mapCanvas" width="520" height="520"></canvas>
+    <div class="card" style="display:flex;flex-direction:column;gap:14px">
+      <div class="lbl">Выбор боя</div>
+      <select id="mapSelect" onchange="loadTrack(this.value)"></select>
+      <label style="font-size:13px;color:var(--cyan);display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="sqToggle" checked onchange="renderMap()"> Показывать взвод (бирюзовый пунктир)
+      </label>
+      <div>
+        <div class="lbl">Таймлайн боя: <span id="tlVal">100%</span></div>
+        <input type="range" id="tlRange" min="1" max="100" value="100" style="width:100%" oninput="document.getElementById('tlVal').innerText=this.value+'%';renderMap()">
+      </div>
+      <div id="mapLegend" style="font-size:13px;color:var(--muted);line-height:1.7"></div>
+    </div>
+  </div>
+</div>
+</div>
+
+  <div id="tab-vehicles" class="section">
+    <div style="background:#161b22; border:1px solid #30363d; border-radius:10px; padding:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0; font-size:16px; color:#e6edf3;">Сводная статистика по технике</h3>
+        <select id="vehRankFilter" onchange="renderVehiclesStats()" style="background:#0d1117; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:6px 10px; font-size:13px;">
+          <option value="all">Все ранги</option>
+          <option value="low">I–IV (до 6.7)</option>
+          <option value="5">V (7.0–8.0)</option>
+          <option value="6">VI (8.3–9.7)</option>
+          <option value="7">VII–VIII (10.0+)</option>
+        </select>
+      </div>
+      <table>
+        <thead>
+          <tr style="cursor:pointer;">
+            <th onclick="sortVehTable('name')">Техника ↕</th>
+            <th onclick="sortVehTable('rank')">Ранг (БР) ↕</th>
+            <th onclick="sortVehTable('battles')">Боёв ↕</th>
+            <th onclick="sortVehTable('winrate')">Винрейт ↕</th>
+            <th onclick="sortVehTable('kills')">Фраги ↕</th>
+            <th onclick="sortVehTable('assists')">Помощи ↕</th>
+            <th onclick="sortVehTable('deaths')">Смерти ↕</th>
+            <th onclick="sortVehTable('kd')">К/Д ↕</th>
+            <th onclick="sortVehTable('kpb')">Фрагов/бой ↕</th>
+          </tr>
+        </thead>
+        <tbody id="vehiclesStatsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+<div id="editModal" class="modal">
+  <div class="modal-box" style="width:420px;gap:8px">
+    <div style="font-weight:700;font-size:15px;margin-bottom:4px">Редактировать бой</div>
+    <div><div class="lbl" style="margin-bottom:3px">Техника</div><input id="edVeh"></div>
+    <div class="row2">
+      <div><div class="lbl" style="margin-bottom:3px">Мой БР</div><input id="edMyBr"></div>
+      <div><div class="lbl" style="margin-bottom:3px">Макс БР в бою</div><input id="edMaxBr"></div>
+    </div>
+    <div class="row2">
+      <div><div class="lbl" style="margin-bottom:3px">Позиция в списке</div><select id="edBracket"><option>Топ списка (+0.0)</option><option>Почти топ (+0.3)</option><option>Середина (+0.7)</option><option>Дно списка (+1.0)</option></select></div>
+      <div><div class="lbl" style="margin-bottom:3px">Исход боя</div><select id="edRes"><option>Победа</option><option>Поражение</option><option>В бою</option></select></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <div><div class="lbl" style="margin-bottom:3px">Убийства (У)</div><input id="edK" type="number"></div>
+      <div><div class="lbl" style="margin-bottom:3px">Помощи (П)</div><input id="edA" type="number"></div>
+      <div><div class="lbl" style="margin-bottom:3px">Смерти (С)</div><input id="edD" type="number"></div>
+    </div>
+    <div class="row2">
+      <div><div class="lbl" style="margin-bottom:3px">Серебро (СЛ)</div><input id="edSl" type="number"></div>
+      <div><div class="lbl" style="margin-bottom:3px">Опыт (ОИ)</div><input id="edRp" type="number"></div>
+    </div>
+    <div class="row2" style="margin-top:6px"><button class="btn" onclick="saveEdit()">Сохранить</button><button class="btn" onclick="closeModals()">Отмена</button></div>
+  </div>
+</div>
+
+<div id="brModal" class="modal">
+  <div class="modal-box">
+    <div style="font-weight:700;font-size:15px">Добавить БР техники</div>
+    <input id="brName" placeholder="Название техники (напр. Т-55АМ-1)">
+    <input id="brVal" placeholder="БР (напр. 9.0)">
+    <div class="row2"><button class="btn" onclick="saveBr()">Добавить</button><button class="btn" onclick="closeModals()">Отмена</button></div>
+  </div>
+</div>
+<script>
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playUiSound(type) {
+  if (type !== 'done') return;
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    [293.66, 392.00].forEach((freq, idx) => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+      g.gain.setValueAtTime(0.0008, now + idx * 0.09);
+      g.gain.linearRampToValueAtTime(0.045, now + idx * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.09 + 0.24);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now + idx * 0.09);
+      osc.stop(now + idx * 0.09 + 0.25);
+    });
+  } catch(e) {}
+}
+let toastTimer = null;
+function showToast(msg, snd='done') {
+  const b = document.getElementById('toastBox');
+  b.innerText = msg; b.classList.add('show');
+  if (snd) playUiSound(snd);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => b.classList.remove('show'), 3200);
+}
+
+let matches = [], period = 'today', editIdx = -1, curTrack = null, curImg = null;
+const todayStr = () => new Date().toLocaleDateString('en-CA');
+const fmt = n => Number(n||0).toLocaleString('ru-RU');
+async function post(url, body) { await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); refresh(); }
+
+function tab(id, btn) { 
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active'); btn.classList.add('active');
+  if (id === 'map') renderMap();
+}
+function setPeriod(p, btn) { 
+  period = p;
+  document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active'); renderHist();
+}
+function filterByDays(days) {
+  const now = new Date(); const t = todayStr();
+  return matches.map((m, i) => ({...m, _i: i})).filter(m => {
+    if (days === null) return true;
+    if (days === 0) return m.date === t;
+    return (now - new Date(m.date)) / 86400000 <= days + 1;
+  });
+}
+function badgeRes(r) {
+  if (r === 'Победа') return `<span class="pill win">Победа</span>`;
+  if (r === 'Поражение') return `<span class="pill loss">Поражение</span>`;
+  return `<span class="pill">${r||'В бою'}</span>`;
+}
+function badgeBr(b) {
+  if ((b||'').includes('+0.0')) return `<span class="pill top">${b}</span>`;
+  if ((b||'').includes('+1.0')) return `<span class="pill bot">${b}</span>`;
+  return `<span class="pill">${b||'-'}</span>`;
+}
+function renderAll() {
+  const td = filterByDays(0);
+  const w = td.filter(m => m.result === 'Победа').length;
+  const fin = td.filter(m => m.result === 'Победа' || m.result === 'Поражение').length;
+  const k = td.reduce((a,m) => a + (m.kills||0), 0), as = td.reduce((a,m) => a + (m.assists||0), 0), d = td.reduce((a,m) => a + (m.deaths||0), 0);
+  const sl = td.reduce((a,m) => a + (m.sl||0), 0), rp = td.reduce((a,m) => a + (m.rp||0), 0);
+  const b0 = td.filter(m => (m.bracket||'').includes('+0.0')).length, b3 = td.filter(m => (m.bracket||'').includes('+0.3')).length;
+  const b7 = td.filter(m => (m.bracket||'').includes('+0.7')).length, b10 = td.filter(m => (m.bracket||'').includes('+1.0')).length;
+
+  document.getElementById('todayCards').innerHTML = [
+    ['Боёв за день', td.length], ['Винрейт', `${fin ? (w/fin*100).toFixed(1) : 0}% (${w}/${fin})`],
+    ['K / A / D', `${k}/${as}/${d} (${d ? (k/d).toFixed(2) : k})`], ['БР +0/+0.3/+0.7/+1', `${b0} / ${b3} / ${b7} / ${b10}`],
+    ['Серебро (СЛ)', fmt(sl)], ['Опыт (ОИ)', fmt(rp)]
+  ].map(([l,v]) => `<div class="card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+
+  const last5 = matches.map((m,i) => ({...m, _i:i})).slice(-5).reverse();
+  document.getElementById('homeBody').innerHTML = last5.map(m => `
+    <tr onclick="openEdit(${m._i})"><td>${(m.date||'').slice(5)} ${m.time||''}</td><td>${m.vehicle||''}</td><td>${m.my_br||''} → ${m.max_br||''}</td>
+    <td>${badgeBr(m.bracket)}</td><td>${badgeRes(m.result)}</td><td>${m.kills||0} / ${m.assists||0} / ${m.deaths||0}</td><td>${fmt(m.sl)}</td><td>${fmt(m.rp)}</td></tr>`).join('');
+
+  renderHist(); renderFarm();
+  const sel = document.getElementById('mapSelect');
+  const prev = sel.value;
+  sel.innerHTML = matches.map((m,i) => `<option value="${i}">${m.date} ${m.time} — ${m.vehicle} (${m.result})</option>`).reverse().join('');
+  if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
+  else if (matches.length) { sel.value = matches.length - 1; loadTrack(sel.value); }
+}
+function renderHist() {
+  const mapD = {today:0, week:6, month:29, all:null};
+  const list = filterByDays(mapD[period]).reverse();
+  document.getElementById('histBody').innerHTML = list.map(m => `
+    <tr onclick="openEdit(${m._i})"><td>${m.date||''} ${m.time||''}</td><td>${m.vehicle||''}</td><td>${m.my_br||''} → ${m.max_br||''}</td>
+    <td>${badgeBr(m.bracket)}</td><td>${badgeRes(m.result)}</td><td>${m.kills||0} / ${m.assists||0} / ${m.deaths||0}</td><td>${fmt(m.sl)}</td><td>${fmt(m.rp)}</td>
+    <td><button class="btn" style="padding:3px 8px;color:var(--red)" onclick="event.stopPropagation();post('/api/delete',{idx:${m._i}})">✕</button></td></tr>`).join('');
+}
+function renderFarm() {
+  const ps = [['За день', 0], ['За неделю', 6], ['За месяц', 29], ['За всё время', null]];
+  document.getElementById('farmCards').innerHTML = ps.map(([t, d]) => {
+    const l = filterByDays(d); const sl = l.reduce((a,m)=>a+(m.sl||0),0); const rp = l.reduce((a,m)=>a+(m.rp||0),0);
+    return `<div class="card"><div class="lbl">${t}</div><div class="val" style="color:var(--gold)">${fmt(sl)} СЛ</div>
+      <div class="sub">${fmt(rp)} ОИ • Боёв: ${l.length} • Ср: ${l.length ? fmt(Math.round(sl/l.length)) : 0} СЛ</div></div>`;
+  }).join('');
+  const byDay = {}; matches.forEach(m => { if(m.date) byDay[m.date] = (byDay[m.date]||0) + (m.sl||0); });
+  const keys = Object.keys(byDay).sort().slice(-14);
+  const maxV = Math.max(...keys.map(k => byDay[k]), 1);
+  document.getElementById('slBars').innerHTML = keys.map(k => {
+    const h = Math.max(4, Math.round(byDay[k]/maxV*120));
+    return `<div class="bar-col"><span style="font-size:10px;color:var(--muted)">${byDay[k]>=1000?Math.round(byDay[k]/1000)+'k':byDay[k]}</span>
+      <div class="bar" style="height:${h}px"></div><span style="font-size:10px;color:var(--dim)">${k.slice(5)}</span></div>`;
+  }).join('');
+}
+async function loadTrack(idx) {
+  const r = await fetch(`/api/track/${idx}`); curTrack = await r.json();
+  curImg = new Image(); curImg.src = `/api/mapimg/${idx}`; curImg.onload = renderMap; renderMap();
+}
+function renderMap() {
+  const c = document.getElementById('mapCanvas'), ctx = c.getContext('2d'), S = 520;
+  ctx.clearRect(0,0,S,S);
+  if (curImg && curImg.complete && curImg.naturalWidth) ctx.drawImage(curImg, 0, 0, S, S);
+  if (!curTrack || curTrack.error) {
+    ctx.fillStyle = '#8e8e93'; ctx.font = '14px Segoe UI'; ctx.fillText('Для этого боя маршрут не записан', 150, 260);
+    document.getElementById('mapLegend').innerHTML = ''; return;
+  }
+  const pct = document.getElementById('tlRange').value / 100;
+  (curTrack.cap_points||[]).forEach(cp => {
+    ctx.setLineDash([]); ctx.beginPath(); ctx.arc(cp.x*S, cp.y*S, 11, 0, Math.PI*2); ctx.fillStyle = '#18181b'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px Segoe UI'; ctx.fillText(cp.text||'', cp.x*S-4, cp.y*S+4);
+  });
+  if (document.getElementById('sqToggle').checked) {
+    (curTrack.squad_tracks||[]).forEach(tr => {
+      const pts = tr.slice(0, Math.max(1, Math.floor(tr.length*pct)));
+      if (pts.length > 1) {
+        ctx.save(); ctx.setLineDash([6,4]); ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 2.5;
+        ctx.setLineDash([]); ctx.beginPath(); pts.forEach((p,i) => i ? ctx.lineTo(p.x*S, p.y*S) : ctx.moveTo(p.x*S, p.y*S)); ctx.stroke(); ctx.restore();
+      }
+    });
+  }
+  const pinks = ['#ff1493','#ff69b4','#eb2f96','#ff85c0','#c41d7f'];
+  const vMap = {}, mt = curTrack.my_track||[], vis = mt.slice(0, Math.max(1, Math.floor(mt.length*pct)));
+  mt.forEach(p => { if(!vMap[p.veh]) vMap[p.veh] = pinks[Object.keys(vMap).length % pinks.length]; });
+  ctx.save(); ctx.setLineDash([6,4]); ctx.lineWidth = 2.8;
+  for (let i=0; i<vis.length-1; i++) {
+    const p1 = vis[i], p2 = vis[i+1];
+    if (Math.hypot(p1.x-p2.x, p1.y-p2.y) > 0.15) continue;
+    ctx.strokeStyle = vMap[p1.veh] || '#ff1493';
+    ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(p1.x*S, p1.y*S); ctx.lineTo(p2.x*S, p2.y*S); ctx.stroke();
+  }
+  ctx.restore();
+  const evs = curTrack.map_events||[];
+  evs.slice(0, Math.floor(evs.length*pct)).forEach(e => {
+    ctx.font = 'bold 14px Segoe UI'; ctx.fillStyle = e.type==='kill' ? '#fbbf24' : '#f87171';
+    ctx.fillText(e.type==='kill' ? '★' : '✕', e.x*S-6, e.y*S+5);
+  });
+  document.getElementById('mapLegend').innerHTML = Object.entries(vMap).map(([v,col]) => `<div><span style="color:${col}">╌╌</span> ${v}</div>`).join('') +
+    `<div><span style="color:#00e5ff">╌╌</span> Взводные</div><div style="margin-top:8px">★ Фраг &nbsp; ✕ Смерть</div>`;
+}
+function openEdit(i) {
+  editIdx = i; const m = matches[i];
+  edVeh.value = m.vehicle||''; edMyBr.value = m.my_br||9.0; edMaxBr.value = m.max_br||9.0;
+  edBracket.value = m.bracket||'Середина (+0.7)'; edRes.value = m.result||'Победа';
+  edK.value = m.kills||0; edA.value = m.assists||0; edD.value = m.deaths||0; edSl.value = m.sl||0; edRp.value = m.rp||0;
+  document.getElementById('editModal').classList.add('open');
+}
+function saveEdit() { showToast('Изменения сохранены');
+  post('/api/edit', {idx:editIdx, vehicle:edVeh.value, my_br:parseFloat(edMyBr.value), max_br:parseFloat(edMaxBr.value),
+    bracket:edBracket.value, result:edRes.value, kills:+edK.value, assists:+edA.value, deaths:+edD.value, sl:+edSl.value, rp:+edRp.value});
+  closeModals();
+}
+function openNickModal() { nickInput.value = document.getElementById('playerNick').innerText; document.getElementById('nickModal').classList.add('open'); }
+function saveNick() { if(nickInput.value.trim()) post('/api/set_nick', {nick: nickInput.value.trim()}); closeModals(); }
+function openBrModal() { document.getElementById('brModal').classList.add('open'); }
+function saveBr() { post('/api/add_br', {name:brName.value, br:parseFloat(brVal.value)}); closeModals(); }
+function toggleMenu(e) {  e.stopPropagation(); document.getElementById('mainMenu').classList.toggle('open'); }
+function closeMenu() { document.getElementById('mainMenu').classList.remove('open'); }
+window.addEventListener('click', closeMenu);
+function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('open')); }
+async function refresh() {
+  try {
+    const r = await fetch('/api/state'); const d = await r.json();
+    document.getElementById('playerNick').innerText = d.nick || 'Игрок'; document.title = 'WT Tracker — ' + (d.nick || 'Игрок'); document.getElementById('stText').innerText = d.status.replace('● ','');
+    document.getElementById('stDot').className = (d.status.includes('В бою') || d.status.includes('В БОЮ')) ? 'dot live' : 'dot';
+    if (JSON.stringify(d.matches) !== JSON.stringify(matches)) { matches = d.matches; renderAll(); }
+  } catch(e) {}
+}
+window.addEventListener("beforeunload", () => navigator.sendBeacon("/api/shutdown")); refresh(); setInterval(refresh, 1500);
+</script>
+<div style="position:fixed;left:16px;bottom:12px;font-size:11px;font-weight:600;color:#52525b;pointer-events:none">Made by O2A</div>
+<div id="toastBox" class="toast"></div>
+<script id="direct-veh-tab">
+document.addEventListener('DOMContentLoaded', function() {
+  const btn = document.getElementById('btn-vehicles');
+  if (!btn) return;
+  btn.onclick = function() {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.section').forEach(s => {
+      s.style.display = '';
+      s.classList.toggle('active', s.id === 'tab-vehicles');
+    });
+    if (typeof renderVehiclesStats === 'function') renderVehiclesStats();
+  };
+  document.querySelectorAll('.tab:not(#btn-vehicles)').forEach(t => {
+    t.addEventListener('click', function() {
+      const vTab = document.getElementById('tab-vehicles');
+      if (vTab) vTab.classList.remove('active');
+    });
+  });
+});
+</script>
+<script id="custom-veh-and-filters">
+let KNOWN_VEH_RANK = {};
+let _cachedMatches = [];
+
+fetch("/api/vehicles_meta").then(r => r.json()).then(d => {
+  KNOWN_VEH_RANK = d || {};
+  if (typeof renderVehiclesStats === "function") renderVehiclesStats();
+}).catch(() => {});
+
+async function syncMatchesData() {
+  if (typeof rawMatches !== 'undefined' && Array.isArray(rawMatches) && rawMatches.length) {
+    _cachedMatches = rawMatches;
+    return _cachedMatches;
+  }
+  if (typeof matches !== 'undefined' && Array.isArray(matches) && matches.length) {
+    _cachedMatches = matches;
+    return _cachedMatches;
+  }
+  try {
+    const r = await fetch("/api/state");
+    const d = await r.json();
+    if (d && Array.isArray(d.matches)) _cachedMatches = d.matches;
+  } catch (e) {}
+  return _cachedMatches;
+}
+
+let vehSortKey = 'battles';
+let vehSortAsc = false;
+
+function getRankGroup(m) {
+  const br = parseFloat(String(m.my_br || '').replace(',', '.'));
+  if (!isNaN(br)) {
+    if (br < 7.0) return 'low';
+    if (br <= 8.0) return '5';
+    if (br <= 9.7) return '6';
+    return '7';
+  }
+  const vList = String(m.vehicle || '').split(',').map(s => s.trim());
+  for (const v of vList) {
+    const info = KNOWN_VEH_RANK[v];
+    if (info) {
+      if (['I', 'II', 'III', 'IV'].includes(info.rank)) return 'low';
+      if (info.rank === 'V') return '5';
+      if (info.rank === 'VI') return '6';
+      return '7';
+    }
+  }
+  return 'unknown';
+}
+
+function populateBrFilterOptions() {
+  const sel = document.getElementById('filterBrSelect');
+  if (!sel || !_cachedMatches.length) return;
+  const cur = sel.value;
+  const brSet = new Set();
+  _cachedMatches.forEach(m => {
+    const b1 = parseFloat(String(m.my_br || '').replace(',', '.'));
+    const b2 = NaN;
+    if (!isNaN(b1)) brSet.add(b1.toFixed(1));
+    if (!isNaN(b2)) brSet.add(b2.toFixed(1));
+  });
+  const sorted = Array.from(brSet).sort((a, b) => parseFloat(a) - parseFloat(b));
+  sel.innerHTML = '<option value="all">Все БР</option>' + sorted.map(b => `<option value="${b}">${b} (вилка ${(Math.max(1.0, parseFloat(b)-1)).toFixed(1)} – ${(parseFloat(b)+1).toFixed(1)})</option>`).join('');
+  if (Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+}
+
+function applyHistoryFilters() {
+  const tbody = document.getElementById('histBody') || document.querySelector('#tab-history tbody');
+  if (!tbody) return;
+  const brVal = document.getElementById('filterBrSelect')?.value || 'all';
+  const rankVal = document.getElementById('filterRankSelect')?.value || 'all';
+  const q = (document.getElementById('filterVehInput')?.value || '').trim().toLowerCase();
+
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  let shown = 0;
+
+  rows.forEach((tr, rIdx) => {
+    const idxAttr = tr.querySelector('button[onclick*="openEdit"]')?.getAttribute('onclick')?.match(/\d+/);
+    const m = idxAttr ? _cachedMatches[Number(idxAttr[0])] : _cachedMatches[_cachedMatches.length - 1 - rIdx];
+    let ok = true;
+    if (m) {
+      if (brVal !== 'all') {
+        const target = parseFloat(brVal);
+        const myB = parseFloat(String(m.my_br || '').replace(',', '.'));
+        const maxB = parseFloat(String(m.max_br || '').replace(',', '.'));
+        if (!(!isNaN(myB) && Math.abs(myB - target) <= 1.05) && !(!isNaN(maxB) && Math.abs(maxB - target) <= 1.05)) ok = false;
+      }
+      if (ok && rankVal !== 'all' && getRankGroup(m) !== rankVal) ok = false;
+    }
+    if (ok && q && !tr.textContent.toLowerCase().includes(q)) ok = false;
+    tr.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  });
+
+  const lbl = document.getElementById('filterCountLabel');
+  if (lbl) lbl.textContent = `Показано: ${shown} из ${rows.length}`;
+}
+
+function resetHistoryFilters() {
+  const b = document.getElementById('filterBrSelect');
+  const r = document.getElementById('filterRankSelect');
+  const v = document.getElementById('filterVehInput');
+  if (b) b.value = 'all';
+  if (r) r.value = 'all';
+  if (v) v.value = '';
+  applyHistoryFilters();
+}
+
+function sortVehTable(key) {
+  if (vehSortKey === key) vehSortAsc = !vehSortAsc;
+  else { vehSortKey = key; vehSortAsc = (key === 'name'); }
+  renderVehiclesStats();
+}
+
+async function renderVehiclesStats() {
+  const tbody = document.getElementById('vehiclesStatsBody');
+  if (!tbody) return;
+  const list = await syncMatchesData();
+  const rankFilter = document.getElementById('vehRankFilter')?.value || 'all';
+  const stats = {};
+
+  list.forEach(m => {
+    const rawList = String(m.vehicle || '').split(',').map(s => s.trim()).filter(Boolean);
+    const cleanList = [...new Set(rawList.map(v => v === 'mi_4av' ? 'Ми-4АВ' : v).filter(v => v !== 'dummy_plane' && v !== 'UDV' && v !== 'Неизвестно'))];
+    const isWin = String(m.result || '').includes('Победа');
+
+    cleanList.forEach(v => {
+      if (!stats[v]) {
+        const info = KNOWN_VEH_RANK[v];
+        let rLabel = info ? `${info.rank} (${info.br.toFixed(1)})` : '—';
+        let rGrp = info ? (['I','II','III','IV'].includes(info.rank) ? 'low' : info.rank === 'V' ? '5' : info.rank === 'VI' ? '6' : '7') : getRankGroup(m);
+        if (rLabel === '—' && m.my_br && m.my_br !== '—') rLabel = `БР ${m.my_br}`;
+        stats[v] = { name: v, rank: rLabel, rankGrp: rGrp, battles: 0, wins: 0, kills: 0, assists: 0, deaths: 0, sl: 0, rp: 0 };
+      }
+      stats[v].battles += 1;
+      if (isWin) stats[v].wins += 1;
+      stats[v].kills += Number(m.kills || 0);
+      stats[v].assists += Number(m.assists || 0);
+      stats[v].deaths += Number(m.deaths || 0);
+      stats[v].sl += Number(m.sl || 0);
+      stats[v].rp += Number(m.rp || 0);
+    });
+  });
+
+  let rows = Object.values(stats).filter(s => rankFilter === 'all' || s.rankGrp === rankFilter);
+  rows.forEach(r => {
+    r.winrate = r.battles > 0 ? Math.round((r.wins / r.battles) * 100) : 0;
+    r.kpb = r.battles > 0 ? +(r.kills / r.battles).toFixed(2) : 0;
+  });
+
+  rows.sort((a, b) => {
+    const va = a[vehSortKey], vb = b[vehSortKey];
+    if (typeof va === 'string') return vehSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return vehSortAsc ? va - vb : vb - va;
+  });
+
+  tbody.innerHTML = rows.map(r => {
+    const wrColor = r.winrate >= 55 ? '#4ade80' : (r.winrate >= 48 ? '#e6edf3' : '#f87171');
+    const slColor = r.sl >= 0 ? '#4ade80' : '#f87171';
+    return `<tr>
+      <td style="font-weight:600;">${r.name}</td>
+      <td style="color:var(--muted);">${r.rank}</td>
+      <td>${r.battles}</td>
+      <td style="font-weight:600; color:${wrColor};">${r.winrate}%</td>
+      <td>${r.kills}</td>
+      <td style="color:var(--muted);">${r.assists}</td>
+      <td style="color:var(--muted);">${r.deaths}</td>
+      <td style="color:#38bdf8; font-weight:600;">${r.kpb.toFixed(2)}</td>
+      <td style="color:${slColor};">${r.sl.toLocaleString('ru-RU')}</td>
+      <td style="color:#60a5fa;">${r.rp.toLocaleString('ru-RU')}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="10" style="text-align:center; color:var(--muted); padding:16px;">Нет данных для выбранного фильтра</td></tr>';
+}
+
+setInterval(async () => {
+  await syncMatchesData();
+  if (_cachedMatches.length) {
+    populateBrFilterOptions();
+    applyHistoryFilters();
+  }
+}, 2000);
+</script>
+<div id="nickModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#1c2128;border:1px solid #30363d;border-radius:10px;padding:18px 20px;width:320px;color:#e6edf3;font-family:inherit;">
+    <div style="font-weight:700;font-size:15px;margin-bottom:10px;">Смена игрового ника</div>
+    <input id="nickInput" type="text" placeholder="Введите ник без тега полка" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#fff;margin-bottom:12px;">
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button onclick="document.getElementById('nickModal').style.display='none'" style="padding:6px 12px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;cursor:pointer;">Отмена</button>
+      <button onclick="saveNewNick()" style="padding:6px 14px;border-radius:6px;border:none;background:#238636;color:#fff;font-weight:600;cursor:pointer;">Сохранить</button>
+    </div>
+  </div>
+</div>
+<script>
+function openNickModal(){
+  const m=document.getElementById('nickModal'), i=document.getElementById('nickInput');
+  i.value=(document.getElementById('playerNick')?.textContent||'').trim();
+  m.style.display='flex'; setTimeout(()=>i.focus(),30);
+}
+async function saveNewNick(){
+  const n=document.getElementById('nickInput').value.trim();
+  if(!n) return;
+  await fetch('/api/set_nick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nick:n})});
+  document.getElementById('nickModal').style.display='none';
+  if(typeof loadState==='function') loadState(); else location.reload();
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button,div,a,span');
+  if(el && el.textContent.trim()==='Сменить ник'){ e.preventDefault(); e.stopImmediatePropagation(); openNickModal(); }
+},true);
+</script>
+<script>
+(function(){
+  const _origFetch = window.fetch;
+  let _trackVehCache = {};
+
+  async function extractFromTrack(tf) {
+    if (!tf) return {};
+    if (_trackVehCache[tf]) return _trackVehCache[tf];
+    try {
+      const r = await _origFetch('/api/track?file=' + encodeURIComponent(tf));
+      if (!r.ok) return {};
+      const d = await r.json();
+      const tr = d.my_track || [];
+      const ev = d.map_events || [];
+      const res = {};
+      for (const e of ev) {
+        const pt = tr[e.idx] || tr[tr.length - 1];
+        const v = (pt && pt.veh) ? pt.veh : null;
+        if (!v) continue;
+        if (!res[v]) res[v] = {kills: 0, deaths: 0};
+        if (e.type === 'kill') res[v].kills++;
+        if (e.type === 'death') res[v].deaths++;
+      }
+      _trackVehCache[tf] = res;
+      return res;
+    } catch (_) { return {}; }
+  }
+
+  window.getExactVehStats = async function(matches) {
+    const stats = {};
+    for (const m of matches) {
+      const vs = (m.veh_stats && Object.keys(m.veh_stats).length) ? m.veh_stats : await extractFromTrack(m.track_file);
+      const vehs = (m.vehicle || '').split(',').map(s => s.trim()).filter(Boolean);
+      const isWin = (m.result === 'Победа');
+      for (const v of vehs) {
+        if (!stats[v]) stats[v] = {battles: 0, wins: 0, kills: 0, deaths: 0};
+        stats[v].battles++;
+        if (isWin) stats[v].wins++;
+        if (vs && vs[v]) {
+          stats[v].kills += (vs[v].kills || 0);
+          stats[v].deaths += (vs[v].deaths || 0);
+        }
+      }
+    }
+    return stats;
+  };
+})();
+</script>
+<script id="exact-veh-render">
+(function(){
+  const cache = {};
+  async function getMatchVehStats(m, idx) {
+    if (m.veh_stats && Object.keys(m.veh_stats).length) return m.veh_stats;
+    if (cache[idx]) return cache[idx];
+    try {
+      const r = await fetch('/api/track/' + idx);
+      if (!r.ok) return {};
+      const d = await r.json();
+      const tr = d.my_track || d.track || [];
+      const ev = d.map_events || d.events || [];
+      const res = {};
+      for (const e of ev) {
+        const pt = (typeof e.idx === 'number' && tr[e.idx]) ? tr[e.idx] : tr[tr.length - 1];
+        let v = (pt && (pt.veh || pt.vehicle)) ? (pt.veh || pt.vehicle) : '';
+        if (v === 'mi_4av') v = 'Ми-4АВ';
+        if (!v) continue;
+        if (!res[v]) res[v] = {kills: 0, assists: 0, deaths: 0};
+        if (e.type === 'kill') res[v].kills++;
+        if (e.type === 'death') res[v].deaths++;
+      }
+      cache[idx] = res;
+      return res;
+    } catch (_) { return {}; }
+  }
+
+  window.renderVehiclesStats = async function() {
+    const tbody = document.getElementById('vehiclesStatsBody');
+    if (!tbody) return;
+    const list = (typeof matches !== 'undefined' && Array.isArray(matches)) ? matches : [];
+    const rankFilter = document.getElementById('vehRankFilter')?.value || 'all';
+    const stats = {};
+
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      const realIdx = (typeof m._i === 'number') ? m._i : i;
+      const rawList = String(m.vehicle || '').split(',').map(s => s.trim()).filter(Boolean);
+      const vehs = [...new Set(rawList.map(v => v === 'mi_4av' ? 'Ми-4АВ' : v).filter(v => v !== 'dummy_plane' && v !== 'UDV' && v !== 'Неизвестно'))];
+      const isWin = String(m.result || '').includes('Победа');
+      const vs = await getMatchVehStats(m, realIdx);
+      const hasVs = vs && Object.keys(vs).length > 0;
+
+      for (const v of vehs) {
+        if (!stats[v]) {
+          const meta = (typeof VEH_META !== 'undefined') ? VEH_META[v] : null;
+          const brNum = meta ? Number(meta.br) : NaN;
+          let rLabel = meta ? `${meta.rank} (${!isNaN(brNum) ? brNum.toFixed(1) : meta.br})` : (m.my_br && m.my_br !== '—' ? `БР ${m.my_br}` : '—');
+          let rGrp = meta ? (['I','II','III','IV'].includes(meta.rank) ? 'low' : (meta.rank === 'V' ? '5' : (meta.rank === 'VI' ? '6' : '7'))) : 'all';
+          stats[v] = { name: v, rank: rLabel, rankGrp: rGrp, battles: 0, wins: 0, kills: 0, assists: 0, deaths: 0 };
+        }
+        stats[v].battles += 1;
+        if (isWin) stats[v].wins += 1;
+        if (hasVs && vs[v]) {
+          stats[v].kills += (vs[v].kills || 0);
+          stats[v].assists += (vs[v].assists || 0);
+          stats[v].deaths += (vs[v].deaths || 0);
+        } else if (!hasVs && vehs.length === 1) {
+          stats[v].kills += (m.kills || 0);
+          stats[v].assists += (m.assists || 0);
+          stats[v].deaths += (m.deaths || 0);
+        }
+      }
+    }
+
+    let rows = Object.values(stats).filter(s => rankFilter === 'all' || s.rankGrp === rankFilter);
+    rows.forEach(r => {
+      r.winrate = r.battles > 0 ? Math.round((r.wins / r.battles) * 100) : 0;
+      r.kd = r.deaths > 0 ? +(r.kills / r.deaths).toFixed(2) : +r.kills.toFixed(2);
+      r.kpb = r.battles > 0 ? +(r.kills / r.battles).toFixed(2) : 0;
+    });
+
+    const sk = (typeof vehSortKey !== 'undefined') ? vehSortKey : 'battles';
+    const sa = (typeof vehSortAsc !== 'undefined') ? vehSortAsc : false;
+    rows.sort((a, b) => {
+      const va = a[sk], vb = b[sk];
+      if (typeof va === 'string') return sa ? va.localeCompare(vb) : vb.localeCompare(va);
+      return sa ? va - vb : vb - va;
+    });
+
+    tbody.innerHTML = rows.map(r => {
+      const wrColor = r.winrate >= 55 ? '#4ade80' : (r.winrate >= 48 ? '#e6edf3' : '#f87171');
+      return `<tr style="border-bottom:1px solid #21262d;">
+        <td style="padding:9px 8px; font-weight:600; color:#e6edf3;">${r.name}</td>
+        <td style="padding:9px 8px; color:#8b949e;">${r.rank}</td>
+        <td style="padding:9px 8px; color:#e6edf3;">${r.battles}</td>
+        <td style="padding:9px 8px; font-weight:600; color:${wrColor};">${r.winrate}%</td>
+        <td style="padding:9px 8px; color:#e6edf3;">${r.kills}</td>
+        <td style="padding:9px 8px; color:#8b949e;">${r.assists}</td>
+        <td style="padding:9px 8px; color:#8b949e;">${r.deaths}</td>
+        <td style="padding:9px 8px; color:#a78bfa; font-weight:600;">${r.kd.toFixed(2)}</td>
+        <td style="padding:9px 8px; color:#38bdf8; font-weight:600;">${r.kpb.toFixed(2)}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="9" style="padding:16px; text-align:center; color:#8b949e;">Нет данных для выбранного фильтра</td></tr>';
+  };
+})();
+</script>
+</body>
+</html>
+
+
