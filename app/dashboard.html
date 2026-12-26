@@ -814,7 +814,7 @@ async function runUpdateInstall(){
   if(d.ok){ t.innerHTML='<b>Обновление установлено!</b><br>Перезапускаем трекер...'; b.style.display='none'; setTimeout(()=>location.reload(), 2500); }
   else{ t.textContent='Ошибка установки: '+(d.error||''); b.disabled=false; }
 }
-window.addEventListener('DOMContentLoaded',()=>{
+(function initUpd(){
   const dd=document.querySelector('.dropdown, #menuDropdown, [id*="menu"]');
   if(dd && !document.getElementById('btnCheckUpd')){
     const item=document.createElement('div');
@@ -824,8 +824,8 @@ window.addEventListener('DOMContentLoaded',()=>{
     item.onclick=()=>{ dd.style.display='none'; checkAppUpdate(false); };
     dd.appendChild(item);
   }
-  setTimeout(()=>checkAppUpdate(true), 2500);
-});
+  setTimeout(()=>checkAppUpdate(true), 1500);
+})();
 </script>
 </body>
 </html>
