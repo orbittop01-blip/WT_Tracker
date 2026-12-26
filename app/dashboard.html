@@ -784,6 +784,49 @@ document.addEventListener('click',e=>{
   };
 })();
 </script>
+<div id="updModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;align-items:center;justify-content:center;">
+  <div style="background:#1c2128;border:1px solid #30363d;border-radius:10px;padding:18px 20px;width:360px;color:#e6edf3;font-family:inherit;">
+    <div style="font-weight:700;font-size:15px;margin-bottom:8px;">Обновление WT Tracker</div>
+    <div id="updText" style="font-size:13px;color:#c9d1d9;line-height:1.45;margin-bottom:14px;">Проверка версии...</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button onclick="document.getElementById('updModal').style.display='none'" style="padding:6px 12px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;cursor:pointer;">Закрыть</button>
+      <button id="updInstallBtn" onclick="runUpdateInstall()" style="display:none;padding:6px 14px;border-radius:6px;border:none;background:#238636;color:#fff;font-weight:600;cursor:pointer;">Установить</button>
+    </div>
+  </div>
+</div>
+<script id="gh-updater-ui">
+async function checkAppUpdate(silent){
+  const m=document.getElementById('updModal'), t=document.getElementById('updText'), b=document.getElementById('updInstallBtn');
+  if(!silent){ b.style.display='none'; t.textContent='Проверяем обновления на GitHub...'; m.style.display='flex'; }
+  try{
+    const r=await fetch('/api/check_update'); const d=await r.json();
+    if(!d.ok){ if(!silent) t.textContent='Ошибка проверки: '+(d.error||'нет связи с GitHub'); return; }
+    if(!d.has_update){ if(!silent) t.innerHTML='У вас установлена актуальная версия <b>'+d.local+'</b>.'; return; }
+    t.innerHTML='Доступна новая версия <b>'+d.remote+'</b> (текущая: '+d.local+')<br><br><span style="color:#8b949e">'+(d.notes||'')+'</span>';
+    b.style.display='inline-block'; m.style.display='flex';
+  }catch(e){ if(!silent) t.textContent='Ошибка сети при проверке обновлений.'; }
+}
+async function runUpdateInstall(){
+  const t=document.getElementById('updText'), b=document.getElementById('updInstallBtn');
+  b.disabled=true; t.textContent='Скачиваем файлы обновления...';
+  const r=await fetch('/api/apply_update',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const d=await r.json();
+  if(d.ok){ t.innerHTML='<b>Обновление установлено!</b><br>Перезапускаем трекер...'; b.style.display='none'; setTimeout(()=>location.reload(), 2500); }
+  else{ t.textContent='Ошибка установки: '+(d.error||''); b.disabled=false; }
+}
+window.addEventListener('DOMContentLoaded',()=>{
+  const dd=document.querySelector('.dropdown, #menuDropdown, [id*="menu"]');
+  if(dd && !document.getElementById('btnCheckUpd')){
+    const item=document.createElement('div');
+    item.id='btnCheckUpd'; item.className='menu-item';
+    item.style.cssText='padding:8px 12px;cursor:pointer;font-size:13px;color:#58a6ff;border-top:1px solid #30363d;';
+    item.textContent='🔄 Проверить обновления';
+    item.onclick=()=>{ dd.style.display='none'; checkAppUpdate(false); };
+    dd.appendChild(item);
+  }
+  setTimeout(()=>checkAppUpdate(true), 2500);
+});
+</script>
 </body>
 </html>
 

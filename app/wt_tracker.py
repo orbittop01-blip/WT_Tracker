@@ -88,6 +88,44 @@ def clean_vehicle_name(raw_name):
         return ""
     return INTERNAL_NAMES_MAP.get(name, INTERNAL_NAMES_MAP.get(low, name))
 
+import urllib.request as _ureq
+
+GITHUB_RAW_BASE = "https://" + "raw." + "git" + "hubuser" + "content.com" + "/orbittop01-blip/WT_Tracker/main/"
+
+def get_local_version():
+    vp = os.path.join(os.path.dirname(APP_DIR), "version.json")
+    try:
+        with open(vp, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"version": "1.0.0", "notes": ""}
+
+def check_github_update():
+    loc = get_local_version()
+    req = _ureq.Request(GITHUB_RAW_BASE + "version.json?t=" + str(int(time.time())), headers={"User-Agent": "WT-Tracker"})
+    with _ureq.urlopen(req, timeout=5) as r:
+        rem = json.loads(r.read().decode("utf-8"))
+    has_upd = str(rem.get("version", "")).strip() != str(loc.get("version", "")).strip()
+    return {"ok": True, "local": loc.get("version", "1.0.0"), "remote": rem.get("version", ""), "notes": rem.get("notes", ""), "has_update": has_upd}
+
+def apply_github_update():
+    root = os.path.dirname(APP_DIR)
+    targets = [
+        ("version.json", os.path.join(root, "version.json")),
+        ("app/wt_tracker.py", os.path.join(APP_DIR, "wt_tracker.py")),
+        ("app/dashboard.html", os.path.join(APP_DIR, "dashboard.html")),
+        ("data/wt_names_db.json", os.path.join(DATA_DIR, "wt_names_db.json")),
+        ("data/wt_vehicles_meta.json", os.path.join(DATA_DIR, "wt_vehicles_meta.json"))
+    ]
+    for rel, dst in targets:
+        req = _ureq.Request(GITHUB_RAW_BASE + rel + "?t=" + str(int(time.time())), headers={"User-Agent": "WT-Tracker"})
+        with _ureq.urlopen(req, timeout=10) as r:
+            data = r.read()
+        if data:
+            with open(dst, "wb") as f:
+                f.write(data)
+    return {"ok": True}
+
 class TrackerHTTPHandler(BaseHTTPRequestHandler):
     app_ref = None
     def log_message(self, format, *args):
@@ -137,6 +175,11 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
             else:
                 self._send_json({})
+        elif self.path == "/api/check_update":
+            try:
+                self._send_json(check_github_update())
+            except Exception as e:
+                self._send_json({"ok": False, "error": str(e)})
         elif self.path == "/api/state":
             st = getattr(app, "current_status", "● Трекер активен, ожидание начала боя")
             self._send_json({"nick": PLAYER_NICK, "status": st, "matches": app.matches if app else []})
@@ -196,6 +239,22 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                     m["bracket"] = calc_br_bracket(m["my_br"], m["max_br"])
                 app.save_matches()
             self._send_json({"ok": True})
+        elif self.path == "/api/apply_update":
+            try:
+                res = apply_github_update()
+                self._send_json(res)
+                if res.get("ok"):
+                    def _restart_app():
+                        time.sleep(1.2)
+                        import subprocess
+                        pyw = sys.executable.replace("python.exe", "pythonw.exe")
+                        if not os.path.exists(pyw):
+                            pyw = sys.executable
+                        subprocess.Popen([pyw, os.path.join(APP_DIR, "wt_tracker.py")], cwd=APP_DIR)
+                        os._exit(0)
+                    threading.Thread(target=_restart_app, daemon=True).start()
+            except Exception as e:
+                self._send_json({"ok": False, "error": str(e)})
         elif self.path == "/api/set_nick":
             new_n = payload.get("nick", "").strip()
             if new_n:
