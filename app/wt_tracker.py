@@ -221,7 +221,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(e)})
         elif self.path == "/api/state":
             st = getattr(app, "current_status", "● Трекер активен, ожидание начала боя")
-            self._send_json({"nick": PLAYER_NICK, "status": st, "matches": app.matches if app else []})
+            _lv = get_local_version(); self._send_json({"nick": PLAYER_NICK, "status": st, "version": _lv.get("version", ""), "notes": _lv.get("notes", ""), "matches": app.matches if app else []})
         elif self.path.startswith("/api/track/"):
             try:
                 idx = int(self.path.split("/")[-1])
@@ -617,6 +617,7 @@ class WTTrackerApp:
             if _sbrs:
                 bd["max_br"] = round(max(_sbrs), 1)
                 bd["bracket"] = calc_br_bracket(_mb, bd["max_br"])
+        k, d = bd["kills"], bd["deaths"]
         rec = {
             "date": bd["date"], "time": bd.get("time", ""), "map": get_map_label(bd.get("map_img", ""))[0], "map_hash": get_map_label(bd.get("map_img", ""))[1],
             "vehicle": ", ".join(bd["my_vehicles"]) or "Неизвестно",
