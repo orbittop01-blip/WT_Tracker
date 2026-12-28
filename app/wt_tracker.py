@@ -29,16 +29,55 @@ def log_evt(msg):
     except Exception:
         pass
 
+MAP_NAMES_FILE = os.path.join(DATA_DIR, "wt_map_names.json")
+
+def get_map_label(img_path):
+    if not img_path or not os.path.exists(img_path) or os.path.getsize(img_path) < 8000:
+        return "Неизвестная карта", ""
+    import hashlib
+    h = hashlib.md5(open(img_path, "rb").read()).hexdigest()[:6].upper()
+    names = {}
+    if os.path.exists(MAP_NAMES_FILE):
+        try: names = json.load(open(MAP_NAMES_FILE, "r", encoding="utf-8"))
+        except Exception: pass
+    return names.get(h, f"Карта #{h}"), h
+def play_soft_chime(*a, **kw):
+    def _run():
+        try:
+            import winsound, wave, io, math, struct
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+                smp = []
+                for freq, dur in notes:
+                    n = int(44100 * dur)
+                    for i in range(n):
+                        env = math.sin(math.pi * i / n)
+                        smp.append(int(1100 * env * math.sin(2 * math.pi * freq * i / 44100)))
+                w.writeframes(struct.pack("<" + "h"*len(smp), *smp))
+            pass
+        except Exception:
+            pass
+    threading.Thread(target=_run, daemon=True).start()
+AIR_RE = re.compile(r"(mig_|su_|yak_|il_|tu_|la_|pe_|me_|bf_|fw_|ju_|he_|do_|ka_|mi_|ah_|uh_|sa_|bo_|g_91|a_10|harrier|phantom|tornado|mirage|spitfire|hurricane|lancaster|mosquito|typhoon|tempest|meteor|hunter|vampire|venom|canberra|buccaneer|jaguar|lightning|viggen|draken|gripen|tunnan|lansen|ariete|sagittario|kfir|nesher|ayit|fokker|etendard|mystere|ouragan|vautour|rafale|eurofighter|av_8|f2h|f3h|f4u|f6f|f7f|f8f|f9f|pbj|btd|sb2c|tbf|sbd|pby|os2u|uav|drone|heli|ship|boat|destroyer|cruiser|battleship|frigate|corvette|submarine|^(us|ussr|germ|uk|jp|cn|it|fr|sw|il)_(f|p|b|a|j|q|z|ki|d|ms|mb|so|re|mc|sm)_)", re.I)
+GROUND_BR = {}
+try:
+    _vm = json.load(open(os.path.join(DATA_DIR, "wt_vehicles_meta.json"), "r", encoding="utf-8"))
+    for _k, _m in _vm.items():
+        if not AIR_RE.search(_k) and isinstance(_m, dict) and "br" in _m:
+            _kl = re.sub(r"\s+", " ", _k.strip()).lower()
+            if not re.match(r"^[a-z]{2,4}_[a-z0-9_]+$", _kl):
+                GROUND_BR[_kl] = float(_m["br"])
+except Exception:
+    pass
 def load_nick():
     if os.path.exists(CFG_FILE):
         try:
             with open(CFG_FILE, "r", encoding="utf-8") as f:
-                n = json.load(f).get("nick", "").strip()
-                if n:
-                    return n
+                return json.load(f).get("nick", "").strip()
         except Exception:
             pass
-    return "Пивная Жвачка"
+    return ""
 
 def save_nick(n):
     with open(CFG_FILE, "w", encoding="utf-8") as f:
@@ -224,7 +263,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             idx = int(payload.get("idx", -1))
             if 0 <= idx < len(app.matches):
                 del app.matches[idx]
-                app.save_matches()
+                app.app.save_matches()
             self._send_json({"ok": True})
         elif self.path == "/api/edit":
             idx = int(payload.get("idx", -1))
@@ -237,7 +276,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                 m["kd"] = round(k_cnt / d_cnt, 2) if d_cnt > 0 else float(k_cnt)
                 if m.get("my_br") not in (None, "", "—") and m.get("max_br") not in (None, "", "—"):
                     m["bracket"] = calc_br_bracket(m["my_br"], m["max_br"])
-                app.save_matches()
+                app.app.save_matches()
             self._send_json({"ok": True})
         elif self.path == "/api/apply_update":
             try:
@@ -255,6 +294,22 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                     threading.Thread(target=_restart_app, daemon=True).start()
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)})
+        elif self.path == "/api/rename_map":
+            mh = payload.get("map_hash", "").strip()
+            mname = payload.get("name", "").strip()
+            if mh and mname:
+                names = {}
+                if os.path.exists(MAP_NAMES_FILE):
+                    try: names = json.load(open(MAP_NAMES_FILE, "r", encoding="utf-8"))
+                    except Exception: pass
+                names[mh] = mname
+                with open(MAP_NAMES_FILE, "w", encoding="utf-8") as f:
+                    json.dump(names, f, ensure_ascii=False, indent=2)
+                for m in app.matches:
+                    if m.get("map_hash") == mh:
+                        m["map"] = mname
+                app.save_matches()
+            self._send_json({"ok": True})
         elif self.path == "/api/set_nick":
             new_n = payload.get("nick", "").strip()
             if new_n:
@@ -419,6 +474,16 @@ class WTTrackerApp:
             if not cur_veh:
                 cur_veh = 'Техника'
             sq_step = []
+            bc, rc, ba, ra = 0, 0, 0, 0
+            for o in mo:
+                if not isinstance(o, dict): continue
+                col = o.get("color", [])
+                if isinstance(col, list) and len(col) >= 3:
+                    ib, ir, t = col[2] > col[0] + 40, col[0] > col[2] + 40, o.get("type", "")
+                    if t == "capture_zone": bc += ib; rc += ir
+                    elif t in ("ground_model", "aircraft"): ba += ib; ra += ir
+            if (ba + ra) > 0:
+                bd["last_battle_snap"] = (bc, rc, ba, ra)
             for o in mo:
                 if not isinstance(o, dict):
                     continue
@@ -483,6 +548,11 @@ class WTTrackerApp:
         if not text:
             return
         bd = self.current_battle
+        for _v in re.findall(r"\(([^()]{2,40})\)", text):
+            _vk = re.sub(r"\s+", " ", _v.strip()).lower()
+            _gbr = GROUND_BR.get(_vk)
+            if _gbr:
+                bd.setdefault("seen_brs", []).append(_gbr)
         if re.search(r"(Миссия выполнена|Победа|выиграла|Victory)", text, re.I):
             bd["result"] = "Победа"
             return
@@ -538,20 +608,40 @@ class WTTrackerApp:
                 json.dump({"map_img": bd["map_img"], "my_track": bd["track"], "squad_tracks": bd.get("squad_tracks", []), "cap_points": [], "map_events": bd["events"]}, f)
         except Exception:
             pass
-        k, d = bd["kills"], bd["deaths"]
+        if bd.get("my_br") in (None, "", "—"):
+            _myb = [GROUND_BR[re.sub(r"\s+", " ", v.strip()).lower()] for v in bd.get("my_vehicles", []) if re.sub(r"\s+", " ", v.strip()).lower() in GROUND_BR]
+            if _myb: bd["my_br"] = round(max(_myb), 1)
+        if bd.get("my_br") not in (None, "", "—"):
+            _mb = float(bd["my_br"])
+            _sbrs = [b for b in bd.get("seen_brs", []) if _mb <= b <= _mb + 1.05]
+            if _sbrs:
+                bd["max_br"] = round(max(_sbrs), 1)
+                bd["bracket"] = calc_br_bracket(_mb, bd["max_br"])
         rec = {
-            "date": bd["date"], "time": bd.get("time", ""), "map": bd["map"],
+            "date": bd["date"], "time": bd.get("time", ""), "map": get_map_label(bd.get("map_img", ""))[0], "map_hash": get_map_label(bd.get("map_img", ""))[1],
             "vehicle": ", ".join(bd["my_vehicles"]) or "Неизвестно",
             "my_br": bd["my_br"],
             "max_br": bd["max_br"],
             "bracket": bd["bracket"],
-            "result": bd["result"], "kills": k, "assists": bd["assists"], "deaths": d,
+            "result": (
+            bd["result"] if bd["result"] != "В бою" else (
+                "Победа" if (bd.get("last_battle_snap", (0,0,1,1))[3] == 0 and bd.get("last_battle_snap", (0,0,1,1))[2] > 0) else (
+                    "Поражение" if (bd.get("last_battle_snap", (0,0,1,1))[2] == 0 and bd.get("last_battle_snap", (0,0,1,1))[3] > 0) else (
+                        "Победа" if bd.get("last_battle_snap", (0,0,0,0))[0] > bd.get("last_battle_snap", (0,0,0,0))[1] else (
+                            "Поражение" if bd.get("last_battle_snap", (0,0,0,0))[1] > bd.get("last_battle_snap", (0,0,0,0))[0] else "В бою"
+                        )
+                    )
+                )
+            )
+        ), "kills": k, "assists": bd["assists"], "deaths": d,
             "kd": round(k / d, 2) if d > 0 else float(k),
             "sl": bd["sl"], "rp": bd["rp"], "veh_stats": bd.get("veh_stats", {}), "track_file": bd["track_file"]
         }
         self.matches.append(rec)
         self.save_matches()
+        self.current_status = "● Бой записан — нажми Ctrl+C в итогах!"; pass
         log_evt(f"Бой сохранён: {rec['vehicle']} | У:{k} П:{bd['assists']} С:{d}")
+
 
     def poll_clipboard(self):
         try:
@@ -591,7 +681,9 @@ class WTTrackerApp:
                         last["assists"] = clip_assists
 
                     self.save_matches()
+                    self.current_status = "● Итоги Ctrl+C сохранены!"; pass
                     log_evt(f"Отчёт Ctrl+C: SL={last.get('sl')}, П={last.get('assists')}, Позиция={last.get('bracket')}")
+
         except Exception:
             pass
         if self.running:

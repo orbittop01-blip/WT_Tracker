@@ -93,7 +93,7 @@
 
 <div id="home" class="section active">
   <div class="sec-label">Статистика за сегодня</div>
-  <div class="bento-6" id="todayCards"></div>
+  <div class="bento-6" id="todayCards"></div><div id="sessionBar" style="margin-top:12px"></div>
   <div class="sec-label">Последние 5 боёв</div>
   <table><thead><tr><th>Время</th><th>Техника</th><th>БР</th><th>Позиция</th><th>Исход</th><th>У / П / С</th><th>СЛ</th><th>ОИ</th></tr></thead><tbody id="homeBody"></tbody></table>
 </div>
@@ -128,7 +128,7 @@
   <div class="bento-4" id="farmCards"></div>
   <div class="chart-box">
     <div class="sec-label" style="margin-top:0">Динамика серебра (СЛ) по дням</div>
-    <div class="bars" id="slBars"></div>
+    <div class="bars" id="slBars"></div></div><div class="sec-label">Статистика по картам (нажми на карту, чтобы переименовать)</div><table><thead><tr><th>Карта</th><th>Боёв</th><th>Винрейт</th><th>К / Д</th><th>Средний СЛ</th></tr></thead><tbody id="mapStatsBody"></tbody></table><div style="display:none">
   </div>
 </div>
 
@@ -137,7 +137,7 @@
     <canvas id="mapCanvas" width="520" height="520"></canvas>
     <div class="card" style="display:flex;flex-direction:column;gap:14px">
       <div class="lbl">Выбор боя</div>
-      <select id="mapSelect" onchange="loadTrack(this.value)"></select>
+      <div style="display:flex;gap:6px"><select id="mapSelect" style="flex:1" onchange="loadTrack(this.value)"></select><button class="btn" onclick="renameCurrentMap()" title="Назвать карту">✏️</button></div><label style="font-size:13px;color:var(--gold);display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="heatToggle" onchange="toggleHeatmap()"> Все бои на этой карте (тепловая)</label>
       <label style="font-size:13px;color:var(--cyan);display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="sqToggle" checked onchange="renderMap()"> Показывать взвод (бирюзовый пунктир)
       </label>
@@ -217,18 +217,18 @@
 </div>
 <script>
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playUiSound(type) {
-  if (type !== 'done') return;
+function playUiSound(type) { return;
+  if (type !== 'done' && type !== 'soft') return;
   try {
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const now = audioCtx.currentTime;
-    [293.66, 392.00].forEach((freq, idx) => {
+    (type === 'soft' ? [220.00, 277.18] : [293.66, 392.00]).forEach((freq, idx) => {
       const osc = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + idx * 0.09);
       g.gain.setValueAtTime(0.0008, now + idx * 0.09);
-      g.gain.linearRampToValueAtTime(0.045, now + idx * 0.09 + 0.02);
+      g.gain.linearRampToValueAtTime(type === 'soft' ? 0.011 : 0.045, now + idx * 0.09 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.09 + 0.24);
       osc.connect(g); g.connect(audioCtx.destination);
       osc.start(now + idx * 0.09);
@@ -294,12 +294,34 @@ function renderAll() {
     ['Серебро (СЛ)', fmt(sl)], ['Опыт (ОИ)', fmt(rp)]
   ].map(([l,v]) => `<div class="card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
 
+  let stType = '', stCnt = 0;
+  for (let i = td.length - 1; i >= 0; i--) {
+    const r = td[i].result;
+    if (r !== 'Победа' && r !== 'Поражение') continue;
+    if (!stType) { stType = r; stCnt = 1; }
+    else if (r === stType) stCnt++;
+    else break;
+  }
+  const stHtml = stCnt ? (stType === 'Победа'
+    ? `<span style="color:var(--green);font-weight:700">🔥 Серия побед: ${stCnt}</span>`
+    : `<span style="color:var(--red);font-weight:700">❄️ Серия поражений: ${stCnt}</span>`)
+    : `<span style="color:var(--muted)">Серия: нет завершённых боёв</span>`;
+  let runSl = 0;
+  const ptsSl = td.map((m, idx) => { runSl += (Number(m.sl)||0); return {n: idx+1, v: runSl}; });
+  const maxAbs = Math.max(...ptsSl.map(x => Math.abs(x.v)), 1000);
+  const barsSl = ptsSl.length ? ptsSl.map(x => {
+    const pctH = Math.max(8, Math.round(Math.abs(x.v)/maxAbs*36));
+    const col = x.v >= 0 ? 'var(--green)' : 'var(--red)';
+    return `<div title="Бой #${x.n}: ${fmt(x.v)} СЛ" style="flex:1;max-width:26px;height:${pctH}px;background:${col};border-radius:4px;opacity:0.85"></div>`;
+  }).join('') : '<span style="font-size:12px;color:var(--dim)">Сыграйте бой, чтобы увидеть динамику СЛ</span>';
+  document.getElementById('sessionBar').innerHTML = `<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:12px 18px"><div>${stHtml}</div><div style="display:flex;align-items:center;gap:10px;flex:1;max-width:480px;justify-content:flex-end"><span style="font-size:12px;color:var(--muted)">Баланс СЛ за сессию:</span><div style="display:flex;align-items:flex-end;gap:5px;height:38px;min-width:140px">${barsSl}</div></div></div>`;
+
   const last5 = matches.map((m,i) => ({...m, _i:i})).slice(-5).reverse();
   document.getElementById('homeBody').innerHTML = last5.map(m => `
     <tr onclick="openEdit(${m._i})"><td>${(m.date||'').slice(5)} ${m.time||''}</td><td>${m.vehicle||''}</td><td>${m.my_br||''} → ${m.max_br||''}</td>
     <td>${badgeBr(m.bracket)}</td><td>${badgeRes(m.result)}</td><td>${m.kills||0} / ${m.assists||0} / ${m.deaths||0}</td><td>${fmt(m.sl)}</td><td>${fmt(m.rp)}</td></tr>`).join('');
 
-  renderHist(); renderFarm();
+  renderHist(); renderFarm(); renderMapStats();
   const sel = document.getElementById('mapSelect');
   const prev = sel.value;
   sel.innerHTML = matches.map((m,i) => `<option value="${i}">${m.date} ${m.time} — ${m.vehicle} (${m.result})</option>`).reverse().join('');
@@ -330,9 +352,51 @@ function renderFarm() {
       <div class="bar" style="height:${h}px"></div><span style="font-size:10px;color:var(--dim)">${k.slice(5)}</span></div>`;
   }).join('');
 }
+function renderMapStats() {
+  const byMap = {};
+  matches.forEach(m => {
+    const key = m.map_hash || m.map || 'Неизвестная карта';
+    if (!byMap[key]) byMap[key] = {name: m.map || 'Неизвестная карта', hash: m.map_hash || '', b:0, w:0, fin:0, k:0, d:0, sl:0};
+    const r = byMap[key];
+    r.name = m.map || r.name; r.b++; r.k += (Number(m.kills)||0); r.d += (Number(m.deaths)||0); r.sl += (Number(m.sl)||0);
+    if (m.result === 'Победа') { r.w++; r.fin++; } else if (m.result === 'Поражение') { r.fin++; }
+  });
+  const mRows = Object.values(byMap).sort((a,b) => b.b - a.b);
+  const tb = document.getElementById('mapStatsBody');
+  if (!tb) return;
+  tb.innerHTML = mRows.map(r => {
+    const wr = r.fin ? (r.w/r.fin*100).toFixed(0)+'%' : '—';
+    const kd = r.d ? (r.k/r.d).toFixed(2) : r.k;
+    return `<tr onclick="openMapModal('${r.hash}','${r.name.replace(/'/g,'')}')"><td><b>${r.name}</b></td><td>${r.b}</td><td>${wr} (${r.w}/${r.fin})</td><td>${kd}</td><td>${fmt(Math.round(r.sl/r.b))}</td></tr>`;
+  }).join('');
+}
+let _editMapHash = '', _heatTracks = [];
+function openMapModal(hash, cur) {
+  if (!hash) { showToast('Для старого боя без миникарты имя недоступно'); return; }
+  _editMapHash = hash; mapNameInput.value = cur.startsWith('Карта #') ? '' : cur;
+  document.getElementById('mapModal').classList.add('open');
+}
+function renameCurrentMap() {
+  const m = matches[Number(document.getElementById('mapSelect').value)];
+  if (m) openMapModal(m.map_hash || '', m.map || '');
+}
+function saveMapName() {
+  const n = mapNameInput.value.trim();
+  if (n && _editMapHash) { post('/api/rename_map', {map_hash: _editMapHash, name: n}); showToast('Карта переименована'); }
+  closeModals();
+}
+async function toggleHeatmap() {
+  _heatTracks = [];
+  if (!document.getElementById('heatToggle').checked) { renderMap(); return; }
+  const idx = Number(document.getElementById('mapSelect').value);
+  const curM = matches[idx]; if (!curM) { renderMap(); return; }
+  const same = matches.map((m,i)=>({m,i})).filter(x => (curM.map_hash && x.m.map_hash === curM.map_hash) || (!curM.map_hash && x.i === idx));
+  _heatTracks = (await Promise.all(same.map(x => fetch(`/api/track/${x.i}`).then(r=>r.json()).catch(()=>null)))).filter(Boolean);
+  renderMap();
+}
 async function loadTrack(idx) {
   const r = await fetch(`/api/track/${idx}`); curTrack = await r.json();
-  curImg = new Image(); curImg.src = `/api/mapimg/${idx}`; curImg.onload = renderMap; renderMap();
+  curImg = new Image(); curImg.src = `/api/mapimg/${idx}`; curImg.onload = renderMap; if(document.getElementById("heatToggle")?.checked) toggleHeatmap(); else renderMap();
 }
 function renderMap() {
   const c = document.getElementById('mapCanvas'), ctx = c.getContext('2d'), S = 520;
@@ -341,6 +405,24 @@ function renderMap() {
   if (!curTrack || curTrack.error) {
     ctx.fillStyle = '#8e8e93'; ctx.font = '14px Segoe UI'; ctx.fillText('Для этого боя маршрут не записан', 150, 260);
     document.getElementById('mapLegend').innerHTML = ''; return;
+  }
+  if (document.getElementById('heatToggle')?.checked && _heatTracks.length) {
+    _heatTracks.forEach(tr => {
+      if (!tr || !tr.my_track) return;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,214,0,0.42)'; ctx.lineWidth = 2.4;
+      for (let i=0; i<tr.my_track.length-1; i++) {
+        const p1 = tr.my_track[i], p2 = tr.my_track[i+1];
+        if (p2.jump || Math.hypot(p1.x-p2.x, p1.y-p2.y) > 0.15) continue;
+        ctx.beginPath(); ctx.moveTo(p1.x*S, p1.y*S); ctx.lineTo(p2.x*S, p2.y*S); ctx.stroke();
+      }
+      (tr.map_events||[]).forEach(e => {
+        ctx.font = 'bold 13px Segoe UI'; ctx.fillStyle = e.type==='kill' ? '#fbbf24' : '#f87171';
+        ctx.fillText(e.type==='kill' ? '★' : '✕', e.x*S-5, e.y*S+4);
+      });
+      ctx.restore();
+    });
+    document.getElementById('mapLegend').innerHTML = `<div><b>Режим тепловой карты</b></div><div>Боёв на этой карте: ${_heatTracks.length}</div><div style="margin-top:6px">★ Все фраги &nbsp; ✕ Все смерти</div>`;
+    return;
   }
   const pct = document.getElementById('tlRange').value / 100;
   (curTrack.cap_points||[]).forEach(cp => {
@@ -357,14 +439,14 @@ function renderMap() {
       }
     });
   }
-  const pinks = ['#ff1493','#ff69b4','#eb2f96','#ff85c0','#c41d7f'];
+  const vehColors = ['#FFD600','#FF1744','#00E676','#D500F9','#FF9100','#FFFFFF','#FF4081','#76FF03','#651FFF','#FFEA00','#1DE9B6','#FF6E40']; const getVehColor = i => i < vehColors.length ? vehColors[i] : `hsl(${Math.round((i*137.5)%360)},95%,58%)`;
   const vMap = {}, mt = curTrack.my_track||[], vis = mt.slice(0, Math.max(1, Math.floor(mt.length*pct)));
-  mt.forEach(p => { if(!vMap[p.veh]) vMap[p.veh] = pinks[Object.keys(vMap).length % pinks.length]; });
+  mt.forEach(p => { if(!vMap[p.veh]) vMap[p.veh] = getVehColor(Object.keys(vMap).length); });
   ctx.save(); ctx.setLineDash([6,4]); ctx.lineWidth = 2.8;
   for (let i=0; i<vis.length-1; i++) {
     const p1 = vis[i], p2 = vis[i+1];
     if (Math.hypot(p1.x-p2.x, p1.y-p2.y) > 0.15) continue;
-    ctx.strokeStyle = vMap[p1.veh] || '#ff1493';
+    ctx.strokeStyle='rgba(0,0,0,0.85)'; ctx.lineWidth=5.4; ctx.beginPath(); ctx.moveTo(p1.x*S,p1.y*S); ctx.lineTo(p2.x*S,p2.y*S); ctx.stroke(); ctx.lineWidth=3; ctx.strokeStyle = vMap[p1.veh] || '#FFD600';
     ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(p1.x*S, p1.y*S); ctx.lineTo(p2.x*S, p2.y*S); ctx.stroke();
   }
   ctx.restore();
@@ -373,7 +455,7 @@ function renderMap() {
     ctx.font = 'bold 14px Segoe UI'; ctx.fillStyle = e.type==='kill' ? '#fbbf24' : '#f87171';
     ctx.fillText(e.type==='kill' ? '★' : '✕', e.x*S-6, e.y*S+5);
   });
-  document.getElementById('mapLegend').innerHTML = Object.entries(vMap).map(([v,col]) => `<div><span style="color:${col}">╌╌</span> ${v}</div>`).join('') +
+  document.getElementById('mapLegend').innerHTML = Object.entries(vMap).map(([v,col]) => `<div><span style="display:inline-block;width:14px;height:4px;background:${col};border:1px solid #000;vertical-align:middle"></span> ${v}</div>`).join('') +
     `<div><span style="color:#00e5ff">╌╌</span> Взводные</div><div style="margin-top:8px">★ Фраг &nbsp; ✕ Смерть</div>`;
 }
 function openEdit(i) {
@@ -388,7 +470,12 @@ function saveEdit() { showToast('Изменения сохранены');
     bracket:edBracket.value, result:edRes.value, kills:+edK.value, assists:+edA.value, deaths:+edD.value, sl:+edSl.value, rp:+edRp.value});
   closeModals();
 }
-function openNickModal() { nickInput.value = document.getElementById('playerNick').innerText; document.getElementById('nickModal').classList.add('open'); }
+let _nickPrompted = false;
+function openNickModal() {
+  const cur = document.getElementById('playerNick').innerText;
+  nickInput.value = (cur === 'Игрок' || cur === 'WT Tracker') ? '' : cur;
+  document.getElementById('nickModal').classList.add('open');
+}
 function saveNick() { if(nickInput.value.trim()) post('/api/set_nick', {nick: nickInput.value.trim()}); closeModals(); }
 function openBrModal() { document.getElementById('brModal').classList.add('open'); }
 function saveBr() { post('/api/add_br', {name:brName.value, br:parseFloat(brVal.value)}); closeModals(); }
@@ -399,7 +486,8 @@ function closeModals() { document.querySelectorAll('.modal').forEach(m => m.clas
 async function refresh() {
   try {
     const r = await fetch('/api/state'); const d = await r.json();
-    document.getElementById('playerNick').innerText = d.nick || 'Игрок'; document.title = 'WT Tracker — ' + (d.nick || 'Игрок'); document.getElementById('stText').innerText = d.status.replace('● ','');
+    document.getElementById('playerNick').innerText = d.nick || 'Игрок'; document.title = 'WT Tracker — ' + (d.nick || 'Игрок'); const _ns = d.status.replace('● ',''); if (window._lastSt && _ns !== window._lastSt && (_ns.includes('Ctrl+C') || _ns.includes('сохранены'))) { showToast(_ns); } window._lastSt = _ns; document.getElementById('stText').innerText = _ns;
+    if (!d.nick && !_nickPrompted) { _nickPrompted = true; openNickModal(); }
     document.getElementById('stDot').className = (d.status.includes('В бою') || d.status.includes('В БОЮ')) ? 'dot live' : 'dot';
     if (JSON.stringify(d.matches) !== JSON.stringify(matches)) { matches = d.matches; renderAll(); }
   } catch(e) {}
@@ -827,7 +915,7 @@ async function runUpdateInstall(){
   setTimeout(()=>checkAppUpdate(true), 1500);
 })();
 </script>
-</body>
+<div id="mapModal" class="modal"><div class="modal-box"><div class="title" style="font-size:16px">Название карты</div><input id="mapNameInput" placeholder="Например: Польша"><div class="row2"><button class="btn" onclick="saveMapName()">Сохранить</button><button class="btn" onclick="closeModals()">Отмена</button></div></div></div></body>
 </html>
 
 
