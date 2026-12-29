@@ -41,7 +41,11 @@ LAST_PING = 0.0
 def _watchdog():
     while True:
         time.sleep(2.0)
-        if not getattr(app, "in_battle", False) and LAST_PING > 0 and (time.time() - LAST_PING) > 15.0:
+        wt_on = False
+        try:
+            with socket.create_connection(("127.0.0.1", 8111), timeout=0.25): wt_on = True
+        except OSError: pass
+        if not wt_on and not getattr(app, "in_battle", False) and LAST_PING > 0 and (time.time() - LAST_PING) > 15.0:
             log_evt("=== Трекер закрыт (окно закрыто) ===")
             os._exit(0)
 threading.Thread(target=_watchdog, daemon=True).start()
@@ -352,7 +356,7 @@ class WTTrackerApp:
         self.open_web_window()
 
         threading.Thread(target=self.api_loop, daemon=True).start()
-        self.root.after(1000, self.poll_clipboard)
+        threading.Thread(target=self.clip_loop, daemon=True).start()
 
     def open_web_window(self):
         url = f"http://127.0.0.1:{WEB_PORT}"
@@ -697,7 +701,7 @@ class WTTrackerApp:
         except Exception:
             pass
         if self.running:
-            self.root.after(1000, self.poll_clipboard)
+            threading.Thread(target=self.clip_loop, daemon=True).start()
 
 if __name__ == "__main__":
     log_evt("=== Запуск WT Tracker ===")
