@@ -21,8 +21,7 @@
   .nav { display: flex; gap: 8px; background: var(--card); padding: 5px; border-radius: 14px; border: 1px solid var(--border); }
   .nav button { background: transparent; border: none; color: var(--muted); padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .nav button.active { background: #27272a; color: var(--text); }
-  .actions { display: flex; gap: 8px; }
-  .btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
   .btn:hover { background: var(--card-hover); }
   .section { display: none; }
   .section.active { display: block; }
@@ -63,8 +62,7 @@
   .dropdown.open { display: flex; flex-direction: column; gap: 4px; }
   .dropdown button { background: transparent; border: none; color: var(--text); text-align: left; padding: 9px 12px; border-radius: 9px; font-size: 13px; cursor: pointer; width: 100%; }
   .dropdown button:hover { background: var(--card-hover); }
-  .o2a-badge { position: fixed; left: 16px; bottom: 12px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.4px; pointer-events: none; user-select: none; }
-  .toast { position: fixed; right: 20px; bottom: 18px; background: #1e2128; border: 1px solid #323642; color: #f4f4f5; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; opacity: 0; transform: translateY(10px); transition: 0.25s; pointer-events: none; z-index: 200; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+    .toast { position: fixed; right: 20px; bottom: 18px; background: #1e2128; border: 1px solid #323642; color: #f4f4f5; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; opacity: 0; transform: translateY(10px); transition: 0.25s; pointer-events: none; z-index: 200; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
   .toast.show { opacity: 1; transform: translateY(0); }
 </style>
 </head>
@@ -80,7 +78,7 @@
     <button onclick="tab('hist', this)">История боёв</button>
     <button onclick="tab('farm', this)">Итоги фарма</button>
     <button onclick="tab('map', this)">Карта боёв</button>
-    <button onclick="vehicles'map'vehicles" id="btn-vehicles">Статистика техники</button>
+    <button onclick="tab('tab-vehicles', this)" id="btn-vehicles">Статистика техники</button>
   </div>
   <div class="menu-wrap">
     <button class="menu-btn" onclick="toggleMenu(event)" title="Меню">☰</button>
@@ -216,31 +214,10 @@
   </div>
 </div>
 <script>
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playUiSound(type) { return;
-  if (type !== 'done' && type !== 'soft') return;
-  try {
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const now = audioCtx.currentTime;
-    (type === 'soft' ? [220.00, 277.18] : [293.66, 392.00]).forEach((freq, idx) => {
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.09);
-      g.gain.setValueAtTime(0.0008, now + idx * 0.09);
-      g.gain.linearRampToValueAtTime(type === 'soft' ? 0.011 : 0.045, now + idx * 0.09 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.09 + 0.24);
-      osc.connect(g); g.connect(audioCtx.destination);
-      osc.start(now + idx * 0.09);
-      osc.stop(now + idx * 0.09 + 0.25);
-    });
-  } catch(e) {}
-}
 let toastTimer = null;
-function showToast(msg, snd='done') {
+function showToast(msg) {
   const b = document.getElementById('toastBox');
   b.innerText = msg; b.classList.add('show');
-  if (snd) playUiSound(snd);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => b.classList.remove('show'), 3200);
 }
@@ -255,6 +232,7 @@ function tab(id, btn) {
   document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
   document.getElementById(id).classList.add('active'); btn.classList.add('active');
   if (id === 'map') renderMap();
+  if (id === 'tab-vehicles') renderVehiclesStats();
 }
 function setPeriod(p, btn) { 
   period = p;
@@ -504,27 +482,6 @@ window.addEventListener("beforeunload", () => navigator.sendBeacon("/api/shutdow
 </script>
 <div style="position:fixed;left:16px;bottom:12px;font-size:11px;font-weight:600;color:#52525b;pointer-events:none">Made by O2A</div>
 <div id="toastBox" class="toast"></div>
-<script id="direct-veh-tab">
-document.addEventListener('DOMContentLoaded', function() {
-  const btn = document.getElementById('btn-vehicles');
-  if (!btn) return;
-  btn.onclick = function() {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    btn.classList.add('active');
-    document.querySelectorAll('.section').forEach(s => {
-      s.style.display = '';
-      s.classList.toggle('active', s.id === 'tab-vehicles');
-    });
-    if (typeof renderVehiclesStats === 'function') renderVehiclesStats();
-  };
-  document.querySelectorAll('.tab:not(#btn-vehicles)').forEach(t => {
-    t.addEventListener('click', function() {
-      const vTab = document.getElementById('tab-vehicles');
-      if (vTab) vTab.classList.remove('active');
-    });
-  });
-});
-</script>
 <script id="custom-veh-and-filters">
 let KNOWN_VEH_RANK = {};
 let _cachedMatches = [];
@@ -717,24 +674,6 @@ setInterval(async () => {
     </div>
   </div>
 </div>
-<script>
-function openNickModal(){
-  const m=document.getElementById('nickModal'), i=document.getElementById('nickInput');
-  i.value=(document.getElementById('playerNick')?.textContent||'').trim();
-  m.style.display='flex'; setTimeout(()=>i.focus(),30);
-}
-async function saveNewNick(){
-  const n=document.getElementById('nickInput').value.trim();
-  if(!n) return;
-  await fetch('/api/set_nick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nick:n})});
-  document.getElementById('nickModal').style.display='none';
-  if(typeof loadState==='function') loadState(); else location.reload();
-}
-document.addEventListener('click',e=>{
-  const el=e.target.closest('button,div,a,span');
-  if(el && el.textContent.trim()==='Сменить ник'){ e.preventDefault(); e.stopImmediatePropagation(); openNickModal(); }
-},true);
-</script>
 <script>
 (function(){
   const _origFetch = window.fetch;

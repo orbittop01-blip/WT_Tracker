@@ -1,5 +1,5 @@
 import os, re, json, time, threading, subprocess, webbrowser
-import urllib.request
+import sys, socket, ctypes, hashlib, urllib.request
 from datetime import datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import tkinter as tk
@@ -8,7 +8,6 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(APP_DIR)
 DATA_DIR = os.path.join(ROOT_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
-BASE_DIR = APP_DIR
 DATA_JSON = os.path.join(DATA_DIR, "wt_matches.json")
 CFG_FILE = os.path.join(DATA_DIR, "wt_config.json")
 NAMES_DB_FILE = os.path.join(DATA_DIR, "wt_names_db.json")
@@ -19,7 +18,6 @@ os.makedirs(MAPS_DIR, exist_ok=True)
 
 WT_API_BASE = "http://" + "127.0.0.1:8111"
 WEB_PORT = 8115
-import socket, ctypes
 try:
     with socket.create_connection(("127.0.0.1", WEB_PORT), timeout=0.35):
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -39,7 +37,7 @@ LAST_PING = 0.0
 def _watchdog():
     while True:
         time.sleep(2.0)
-        if LAST_PING > 0 and (time.time() - LAST_PING) > 6.0:
+        if not getattr(app, "in_battle", False) and LAST_PING > 0 and (time.time() - LAST_PING) > 15.0:
             log_evt("=== Трекер закрыт (окно закрыто) ===")
             os._exit(0)
 threading.Thread(target=_watchdog, daemon=True).start()
@@ -58,31 +56,12 @@ MAP_NAMES_FILE = os.path.join(DATA_DIR, "wt_map_names.json")
 def get_map_label(img_path):
     if not img_path or not os.path.exists(img_path) or os.path.getsize(img_path) < 8000:
         return "Неизвестная карта", ""
-    import hashlib
     h = hashlib.md5(open(img_path, "rb").read()).hexdigest()[:6].upper()
     names = {}
     if os.path.exists(MAP_NAMES_FILE):
         try: names = json.load(open(MAP_NAMES_FILE, "r", encoding="utf-8"))
         except Exception: pass
     return names.get(h, f"Карта #{h}"), h
-def play_soft_chime(*a, **kw):
-    def _run():
-        try:
-            import winsound, wave, io, math, struct
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as w:
-                w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
-                smp = []
-                for freq, dur in notes:
-                    n = int(44100 * dur)
-                    for i in range(n):
-                        env = math.sin(math.pi * i / n)
-                        smp.append(int(1100 * env * math.sin(2 * math.pi * freq * i / 44100)))
-                w.writeframes(struct.pack("<" + "h"*len(smp), *smp))
-            pass
-        except Exception:
-            pass
-    threading.Thread(target=_run, daemon=True).start()
 AIR_RE = re.compile(r"(mig_|su_|yak_|il_|tu_|la_|pe_|me_|bf_|fw_|ju_|he_|do_|ka_|mi_|ah_|uh_|sa_|bo_|g_91|a_10|harrier|phantom|tornado|mirage|spitfire|hurricane|lancaster|mosquito|typhoon|tempest|meteor|hunter|vampire|venom|canberra|buccaneer|jaguar|lightning|viggen|draken|gripen|tunnan|lansen|ariete|sagittario|kfir|nesher|ayit|fokker|etendard|mystere|ouragan|vautour|rafale|eurofighter|av_8|f2h|f3h|f4u|f6f|f7f|f8f|f9f|pbj|btd|sb2c|tbf|sbd|pby|os2u|uav|drone|heli|ship|boat|destroyer|cruiser|battleship|frigate|corvette|submarine|^(us|ussr|germ|uk|jp|cn|it|fr|sw|il)_(f|p|b|a|j|q|z|ki|d|ms|mb|so|re|mc|sm)_)", re.I)
 GROUND_BR = {}
 try:
@@ -151,7 +130,6 @@ def clean_vehicle_name(raw_name):
         return ""
     return INTERNAL_NAMES_MAP.get(name, INTERNAL_NAMES_MAP.get(low, name))
 
-import urllib.request as _ureq
 
 GITHUB_RAW_BASE = "https://" + "raw." + "git" + "hubuser" + "content.com" + "/orbittop01-blip/WT_Tracker/main/"
 
@@ -165,8 +143,8 @@ def get_local_version():
 
 def check_github_update():
     loc = get_local_version()
-    req = _ureq.Request(GITHUB_RAW_BASE + "version.json?t=" + str(int(time.time())), headers={"User-Agent": "WT-Tracker"})
-    with _ureq.urlopen(req, timeout=5) as r:
+    req = urllib.request.Request(GITHUB_RAW_BASE + "version.json?t=" + str(int(time.time())), headers={"User-Agent": "WT-Tracker"})
+    with urllib.request.urlopen(req, timeout=5) as r:
         rem = json.loads(r.read().decode("utf-8"))
     has_upd = str(rem.get("version", "")).strip() != str(loc.get("version", "")).strip()
     return {"ok": True, "local": loc.get("version", "1.0.0"), "remote": rem.get("version", ""), "notes": rem.get("notes", ""), "has_update": has_upd}
@@ -181,8 +159,8 @@ def apply_github_update():
         ("data/wt_vehicles_meta.json", os.path.join(DATA_DIR, "wt_vehicles_meta.json"))
     ]
     for rel, dst in targets:
-        req = _ureq.Request(GITHUB_RAW_BASE + rel + "?t=" + str(int(time.time())), headers={"User-Agent": "WT-Tracker"})
-        with _ureq.urlopen(req, timeout=10) as r:
+        req = urllib.request.Request(GITHUB_RAW_BASE + rel + "?t=" + str(int(time.time())), headers={"User-Agent": "WT-Tracker"})
+        with urllib.request.urlopen(req, timeout=10) as r:
             data = r.read()
         if data:
             with open(dst, "wb") as f:
@@ -215,7 +193,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif self.path == "/icon.png":
-            ip = os.path.join(BASE_DIR, "icon.png")
+            ip = os.path.join(APP_DIR, "icon.png")
             if os.path.exists(ip):
                 with open(ip, "rb") as f:
                     body = f.read()
@@ -288,7 +266,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             idx = int(payload.get("idx", -1))
             if 0 <= idx < len(app.matches):
                 del app.matches[idx]
-                app.app.save_matches()
+                app.save_matches()
             self._send_json({"ok": True})
         elif self.path == "/api/edit":
             idx = int(payload.get("idx", -1))
@@ -301,7 +279,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                 m["kd"] = round(k_cnt / d_cnt, 2) if d_cnt > 0 else float(k_cnt)
                 if m.get("my_br") not in (None, "", "—") and m.get("max_br") not in (None, "", "—"):
                     m["bracket"] = calc_br_bracket(m["my_br"], m["max_br"])
-                app.app.save_matches()
+                app.save_matches()
             self._send_json({"ok": True})
         elif self.path == "/api/apply_update":
             try:
@@ -310,7 +288,6 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                 if res.get("ok"):
                     def _restart_app():
                         time.sleep(1.2)
-                        import subprocess
                         pyw = sys.executable.replace("python.exe", "pythonw.exe")
                         if not os.path.exists(pyw):
                             pyw = sys.executable
@@ -375,7 +352,7 @@ class WTTrackerApp:
 
     def open_web_window(self):
         url = f"http://127.0.0.1:{WEB_PORT}"
-        profile_dir = os.path.join(BASE_DIR, "app_profile")
+        profile_dir = os.path.join(APP_DIR, "app_profile")
         os.makedirs(profile_dir, exist_ok=True)
         cands = [
             os.path.join(os.environ.get("ProgramFiles(x86)", ""), "Microsoft", "Edge", "Application", "msedge.exe"),
@@ -463,7 +440,7 @@ class WTTrackerApp:
             "my_br": "—", "max_br": "—", "bracket": "Вручную",
             "my_vehicles": [], "track": [], "events": [],
             "map_img": img_path, "track_file": os.path.join(MAPS_DIR, f"track_{ts}.json"),
-            "last_pos": None, "start_ts_num": time.time()
+            "last_pos": None
         }
         log_evt("=== Начало нового боя! ===")
     def update_battle(self, mo):
@@ -630,7 +607,7 @@ class WTTrackerApp:
             return
         try:
             with open(bd["track_file"], "w", encoding="utf-8") as f:
-                json.dump({"map_img": bd["map_img"], "my_track": bd["track"], "squad_tracks": bd.get("squad_tracks", []), "cap_points": [], "map_events": bd["events"]}, f)
+                json.dump({"map_img": bd["map_img"], "my_track": bd["track"], "squad_tracks": bd.get("squad_tracks", []), "map_events": bd["events"]}, f)
         except Exception:
             pass
         if bd.get("my_br") in (None, "", "—"):
@@ -644,7 +621,7 @@ class WTTrackerApp:
                 bd["bracket"] = calc_br_bracket(_mb, bd["max_br"])
         k, d = bd["kills"], bd["deaths"]
         rec = {
-            "date": bd["date"], "time": bd.get("time", ""), "map": get_map_label(bd.get("map_img", ""))[0], "map_hash": get_map_label(bd.get("map_img", ""))[1],
+            "date": bd["date"], "time": bd.get("time", ""), "map": (ml := get_map_label(bd.get("map_img", "")))[0], "map_hash": ml[1],
             "vehicle": ", ".join(bd["my_vehicles"]) or "Неизвестно",
             "my_br": bd["my_br"],
             "max_br": bd["max_br"],
@@ -665,7 +642,7 @@ class WTTrackerApp:
         }
         self.matches.append(rec)
         self.save_matches()
-        self.current_status = "● Бой записан — нажми Ctrl+C в итогах!"; pass
+        self.current_status = "● Бой записан — нажми Ctrl+C в итогах!"
         log_evt(f"Бой сохранён: {rec['vehicle']} | У:{k} П:{bd['assists']} С:{d}")
 
 
@@ -707,7 +684,7 @@ class WTTrackerApp:
                         last["assists"] = clip_assists
 
                     self.save_matches()
-                    self.current_status = "● Итоги Ctrl+C сохранены!"; pass
+                    self.current_status = "● Итоги Ctrl+C сохранены!"
                     log_evt(f"Отчёт Ctrl+C: SL={last.get('sl')}, П={last.get('assists')}, Позиция={last.get('bracket')}")
 
         except Exception:
