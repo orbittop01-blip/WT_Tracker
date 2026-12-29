@@ -657,9 +657,25 @@ class WTTrackerApp:
         log_evt(f"Бой сохранён: {rec['vehicle']} | У:{k} П:{bd['assists']} С:{d}")
 
 
+    def _get_clip(self):
+        if not ctypes.windll.user32.OpenClipboard(0): return ""
+        try:
+            h = ctypes.windll.user32.GetClipboardData(13)
+            if not h: return ""
+            ptr = ctypes.windll.kernel32.GlobalLock(h)
+            if not ptr: return ""
+            try: return ctypes.wstring_at(ptr)
+            finally: ctypes.windll.kernel32.GlobalUnlock(h)
+        finally: ctypes.windll.user32.CloseClipboard()
+
+    def clip_loop(self):
+        while self.running:
+            self.poll_clipboard()
+            time.sleep(0.8)
+
     def poll_clipboard(self):
         try:
-            txt = self.root.clipboard_get()
+            txt = self._get_clip()
             if txt and txt != self.last_clip:
                 self.last_clip = txt
                 if any(k in txt for k in ("Итого:", "Заработано:", "Серебряные львы", "Поврежденная техника:")) and self.matches:
