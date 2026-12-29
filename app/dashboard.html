@@ -469,7 +469,7 @@ function toggleMenu(e) {  e.stopPropagation(); document.getElementById('mainMenu
 function closeMenu() { document.getElementById('mainMenu').classList.remove('open'); }
 window.addEventListener('click', closeMenu);
 function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('open')); }
-async function refresh() {
+let _lastSig = ''; async function refresh() {
   try {
     const r = await fetch('/api/state'); const d = await r.json();
     document.getElementById('playerNick').innerText = d.nick || 'Игрок'; document.title = 'WT Tracker — ' + (d.nick || 'Игрок'); const _ns = d.status.replace('● ',''); if (window._lastSt && _ns !== window._lastSt && (_ns.includes('Ctrl+C') || _ns.includes('сохранены'))) { showToast(_ns); } window._lastSt = _ns; document.getElementById('stText').innerText = _ns; if (d.version) { _curVer = d.version; _curNotes = d.notes || ''; if (localStorage.getItem('wt_seen_ver') !== _curVer && _curNotes) openWhatsNew(false); }
@@ -656,13 +656,6 @@ async function renderVehiclesStats() {
   }).join('') || '<tr><td colspan="10" style="text-align:center; color:var(--muted); padding:16px;">Нет данных для выбранного фильтра</td></tr>';
 }
 
-setInterval(async () => {
-  await syncMatchesData();
-  if (_cachedMatches.length) {
-    populateBrFilterOptions();
-    applyHistoryFilters();
-  }
-}, 2000);
 </script>
 <div id="nickModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:9999;align-items:center;justify-content:center;">
   <div style="background:#1c2128;border:1px solid #30363d;border-radius:10px;padding:18px 20px;width:320px;color:#e6edf3;font-family:inherit;">
