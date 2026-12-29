@@ -19,6 +19,30 @@ os.makedirs(MAPS_DIR, exist_ok=True)
 
 WT_API_BASE = "http://" + "127.0.0.1:8111"
 WEB_PORT = 8115
+import socket, ctypes
+try:
+    with socket.create_connection(("127.0.0.1", WEB_PORT), timeout=0.35):
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _focus_wt(hwnd, _):
+            buf = ctypes.create_unicode_buffer(256)
+            ctypes.windll.user32.GetWindowTextW(hwnd, buf, 256)
+            if "WT Tracker" in buf.value and ctypes.windll.user32.IsWindowVisible(hwnd):
+                if ctypes.windll.user32.IsIconic(hwnd): ctypes.windll.user32.ShowWindow(hwnd, 9)
+                ctypes.windll.user32.SetForegroundWindow(hwnd)
+                return False
+            return True
+        ctypes.windll.user32.EnumWindows(_focus_wt, 0)
+        os._exit(0)
+except OSError:
+    pass
+LAST_PING = 0.0
+def _watchdog():
+    while True:
+        time.sleep(2.0)
+        if LAST_PING > 0 and (time.time() - LAST_PING) > 6.0:
+            log_evt("=== Трекер закрыт (окно закрыто) ===")
+            os._exit(0)
+threading.Thread(target=_watchdog, daemon=True).start()
 
 def log_evt(msg):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -220,6 +244,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)})
         elif self.path == "/api/state":
+            global LAST_PING; LAST_PING = time.time()
             st = getattr(app, "current_status", "● Трекер активен, ожидание начала боя")
             _lv = get_local_version(); self._send_json({"nick": PLAYER_NICK, "status": st, "version": _lv.get("version", ""), "notes": _lv.get("notes", ""), "matches": app.matches if app else []})
         elif self.path.startswith("/api/track/"):
@@ -323,7 +348,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/shutdown":
             self._send_json({"ok": True})
             log_evt("=== Трекер закрыт ===")
-            pass
+            threading.Timer(0.25, lambda: os._exit(0)).start()
         else:
             self._send_json({"ok": True})
 class WTTrackerApp:

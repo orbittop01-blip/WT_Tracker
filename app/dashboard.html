@@ -373,8 +373,8 @@ function renderMapStats() {
 let _editMapHash = '', _heatTracks = [];
 let _curVer = '', _curNotes = '';
 function openWhatsNew(manual) {
-  if (!_curVer) return;
-  document.getElementById('wnTitle').innerText = 'Что нового в v' + _curVer;
+  if (!_curVer && !manual) return;
+  document.getElementById('wnTitle').innerText = (_curVer ? (_curVer ? 'Что нового в v' + _curVer : 'Что нового') : 'Что нового');
   document.getElementById('wnBody').innerText = _curNotes || 'Улучшения стабильности и исправления ошибок.';
   document.getElementById('whatsNewModal').classList.add('open');
   localStorage.setItem('wt_seen_ver', _curVer);
