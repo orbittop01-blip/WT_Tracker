@@ -231,7 +231,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             _lv = get_local_version(); self._send_json({"nick": PLAYER_NICK, "status": st, "version": _lv.get("version", ""), "notes": _lv.get("notes", ""), "matches": app.matches if app else []})
         elif self.path.startswith("/api/track/"):
             try:
-                idx = int(self.path.split("/")[-1])
+                idx = int(self.path.split("?")[0].split("/")[-1])
                 tfile = app.matches[idx].get("track_file", "")
                 if tfile and os.path.exists(tfile):
                     with open(tfile, "r", encoding="utf-8") as f:
@@ -242,7 +242,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(e)})
         elif self.path.startswith("/api/mapimg/"):
             try:
-                idx = int(self.path.split("/")[-1])
+                idx = int(self.path.split("?")[0].split("/")[-1])
                 tfile = app.matches[idx].get("track_file", "")
                 with open(tfile, "r", encoding="utf-8") as f:
                     mimg = json.load(f).get("map_img", "")
