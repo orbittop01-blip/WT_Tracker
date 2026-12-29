@@ -408,7 +408,8 @@ class WTTrackerApp:
                 mo = self.fetch_json("/map_obj.json")
                 has_plr = isinstance(mo, list) and any(isinstance(o, dict) and o.get("icon") == "Player" for o in mo)
                 ind_chk = self.fetch_json("/indicators") if (mi and mi.get("valid")) else None
-                active = bool(mi and mi.get("valid") and (has_plr or (isinstance(ind_chk, dict) and ind_chk.get("valid"))))
+                ind_ok = isinstance(ind_chk, dict) and ind_chk.get("valid") and ind_chk.get("type") not in ("", None, "dummy_plane")
+                active = bool(mi and mi.get("valid") and (has_plr or ind_ok))
                 if active:
                     miss_ticks = 0
                     if not self.in_battle:
