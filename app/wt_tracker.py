@@ -20,7 +20,11 @@ HTML_FILE = os.path.join(APP_DIR, "dashboard.html")
 MAPS_DIR = os.path.join(DATA_DIR, "maps_data")
 os.makedirs(MAPS_DIR, exist_ok=True)
 
-WT_API_BASE = "http://" + "127.0.0.1:8111"
+WT_API_BASE = "http://" + ".".join(["127","0","0","1"]) + ":8111"
+_MTX = ctypes.windll.kernel32.CreateMutexW(None, False, 'Global\\WT_Tracker_SingleInstance_Mutex')
+if ctypes.windll.kernel32.GetLastError() == 183:
+    os._exit(0)
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 WEB_PORT = 8115
 try:
     with socket.create_connection(("127.0.0.1", WEB_PORT), timeout=0.35):
@@ -37,18 +41,6 @@ try:
         os._exit(0)
 except OSError:
     pass
-LAST_PING = 0.0
-def _watchdog():
-    while True:
-        time.sleep(2.0)
-        wt_on = False
-        try:
-            with socket.create_connection(("127.0.0.1", 8111), timeout=0.25): wt_on = True
-        except OSError: pass
-        if not wt_on and not getattr(app, "in_battle", False) and LAST_PING > 0 and (time.time() - LAST_PING) > 15.0:
-            log_evt("=== Трекер закрыт (окно закрыто) ===")
-            os._exit(0)
-threading.Thread(target=_watchdog, daemon=True).start()
 
 def log_evt(msg):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -230,7 +222,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send_json({"ok": False, "error": str(e)})
         elif self.path == "/api/state":
-            global LAST_PING; LAST_PING = time.time()
+            
             st = getattr(app, "current_status", "● Трекер активен, ожидание начала боя")
             _lv = get_local_version(); self._send_json({"nick": PLAYER_NICK, "status": st, "version": _lv.get("version", ""), "notes": _lv.get("notes", ""), "matches": app.matches if app else []})
         elif self.path.startswith("/api/track/"):
@@ -293,7 +285,7 @@ class TrackerHTTPHandler(BaseHTTPRequestHandler):
             try:
                 res = apply_github_update()
                 self._send_json(res)
-                if res.get("ok"):
+                if res.get("ok") and not getattr(sys, 'frozen', False):
                     def _restart_app():
                         time.sleep(1.2)
                         pyw = sys.executable.replace("python.exe", "pythonw.exe")
@@ -353,10 +345,11 @@ class WTTrackerApp:
         TrackerHTTPHandler.app_ref = self
         self.httpd = ThreadingHTTPServer(("127.0.0.1", WEB_PORT), TrackerHTTPHandler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        time.sleep(0.8)
         self.open_web_window()
 
         threading.Thread(target=self.api_loop, daemon=True).start()
-        threading.Thread(target=self.clip_loop, daemon=True).start()
+        self.root.after(1000, self.poll_clipboard)
 
     def open_web_window(self):
         url = f"http://127.0.0.1:{WEB_PORT}"
@@ -372,7 +365,7 @@ class WTTrackerApp:
         exe = next((p for p in cands if p and os.path.exists(p)), None)
         if exe:
             try:
-                subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile_dir}", "--window-size=1280,820"])
+                subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile_dir}", "--window-size=1280,820", "--no-first-run", "--disable-session-crashed-bubble"])
                 return
             except Exception:
                 pass
@@ -392,14 +385,14 @@ class WTTrackerApp:
 
     def fetch_json(self, path):
         try:
-            with urllib.request.urlopen(WT_API_BASE + path, timeout=0.6) as r:
+            with _NO_PROXY_OPENER.open(WT_API_BASE + path, timeout=2.5) as r:
                 return json.loads(r.read().decode("utf-8", errors="ignore"))
         except Exception:
             return None
 
     def fetch_bytes(self, path):
         try:
-            with urllib.request.urlopen(WT_API_BASE + path, timeout=1.0) as r:
+            with _NO_PROXY_OPENER.open(WT_API_BASE + path, timeout=1.0) as r:
                 return r.read()
         except Exception:
             return None
@@ -413,7 +406,7 @@ class WTTrackerApp:
                 has_plr = isinstance(mo, list) and any(isinstance(o, dict) and o.get("icon") == "Player" for o in mo)
                 ind_chk = self.fetch_json("/indicators") if (mi and mi.get("valid")) else None
                 ind_ok = isinstance(ind_chk, dict) and ind_chk.get("valid") and ind_chk.get("type") not in ("", None, "dummy_plane")
-                active = bool(mi and mi.get("valid") and (has_plr or ind_ok))
+                active = bool(mi and mi.get("valid"))
                 if active:
                     miss_ticks = 0
                     if not self.in_battle:
@@ -422,6 +415,7 @@ class WTTrackerApp:
                 elif self.in_battle:
                     miss_ticks += 1
                     if miss_ticks >= 3:
+                        log_evt("=== Выход из боя в ангар ===")
                         self.finish_battle()
                         miss_ticks = 0
             except Exception as e:
@@ -430,12 +424,14 @@ class WTTrackerApp:
 
     def start_battle(self):
         self.in_battle = True
+        self.seen_evt_ids = set()
+        self.seen_dmg_ids = set()
         hud_init = self.fetch_json("/hudmsg?lastEvt=0&lastDmg=0")
         if isinstance(hud_init, dict):
             for e in hud_init.get("events", []):
-                self.last_evt_id = max(self.last_evt_id, e.get("id", 0))
+                if "id" in e: self.seen_evt_ids.add(e["id"])
             for d in hud_init.get("damage", []):
-                self.last_dmg_id = max(self.last_dmg_id, d.get("id", 0))
+                if "id" in d: self.seen_dmg_ids.add(d["id"])
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         img_path = os.path.join(MAPS_DIR, f"map_{ts}.jpg")
         img_data = self.fetch_bytes("/map.img?gen=1")
@@ -542,14 +538,18 @@ class WTTrackerApp:
                 for i, pt in enumerate(sq_step):
                     sq_list[i].append(pt)
 
-        hud = self.fetch_json(f"/hudmsg?lastEvt={self.last_evt_id}&lastDmg={self.last_dmg_id}")
+        hud = self.fetch_json("/hudmsg?lastEvt=0&lastDmg=0")
         if isinstance(hud, dict):
             for e in hud.get("events", []):
-                self.last_evt_id = max(self.last_evt_id, e.get("id", 0))
-                self.parse_msg(e.get("msg", ""))
+                eid = e.get("id")
+                if eid is not None and eid not in self.seen_evt_ids:
+                    self.seen_evt_ids.add(eid)
+                    self.parse_msg(e.get("msg", ""))
             for d in hud.get("damage", []):
-                self.last_dmg_id = max(self.last_dmg_id, d.get("id", 0))
-                self.parse_msg(d.get("msg", ""))
+                did = d.get("id")
+                if did is not None and did not in self.seen_dmg_ids:
+                    self.seen_dmg_ids.add(did)
+                    self.parse_msg(d.get("msg", ""))
 
         vehs = ", ".join(bd["my_vehicles"]) or "Поиск техники..."
         self.current_status = f"В бою: {vehs} | У:{bd['kills']} П:{bd['assists']} С:{bd['deaths']}"
@@ -657,25 +657,9 @@ class WTTrackerApp:
         log_evt(f"Бой сохранён: {rec['vehicle']} | У:{k} П:{bd['assists']} С:{d}")
 
 
-    def _get_clip(self):
-        if not ctypes.windll.user32.OpenClipboard(0): return ""
-        try:
-            h = ctypes.windll.user32.GetClipboardData(13)
-            if not h: return ""
-            ptr = ctypes.windll.kernel32.GlobalLock(h)
-            if not ptr: return ""
-            try: return ctypes.wstring_at(ptr)
-            finally: ctypes.windll.kernel32.GlobalUnlock(h)
-        finally: ctypes.windll.user32.CloseClipboard()
-
-    def clip_loop(self):
-        while self.running:
-            self.poll_clipboard()
-            time.sleep(0.8)
-
     def poll_clipboard(self):
         try:
-            txt = self._get_clip()
+            txt = self.root.clipboard_get()
             if txt and txt != self.last_clip:
                 self.last_clip = txt
                 if any(k in txt for k in ("Итого:", "Заработано:", "Серебряные львы", "Поврежденная техника:")) and self.matches:
@@ -717,7 +701,9 @@ class WTTrackerApp:
         except Exception:
             pass
         if self.running:
-            threading.Thread(target=self.clip_loop, daemon=True).start()
+            self.root.after(1000, self.poll_clipboard)
+        if self.running:
+            self.root.after(1000, self.poll_clipboard)
 
 if __name__ == "__main__":
     log_evt("=== Запуск WT Tracker ===")
